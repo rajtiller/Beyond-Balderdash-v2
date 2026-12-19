@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@/game/engine";
 import { MAX_DEFINITION_LENGTH, REAL, type GameAction } from "@/game/types";
 import type { PlayerView } from "@/game/view";
 import { CATEGORY_LABELS } from "@/game/words";
+import { SettingsForm } from "./SettingsForm";
 
 type Dispatch = (action: GameAction) => void;
 
@@ -13,11 +15,16 @@ interface GameProps {
   now: number;
   error: string | null;
   onQuit: () => void;
-  /** Dev aid: switch whose eyes you see the game through. */
-  viewAs: { options: { id: string; name: string }[]; onChange: (id: string) => void };
+  quitLabel?: string;
+  /** Practice aid: switch whose eyes you see the game through. */
+  viewAs?: { options: { id: string; name: string }[]; onChange: (id: string) => void };
+  /** Shown above the game, e.g. connection problems. */
+  banner?: string | null;
+  /** Online rooms: link to share from the lobby. */
+  inviteUrl?: string;
 }
 
-export function Game({ view, dispatch, now, error, onQuit, viewAs }: GameProps) {
+export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game", viewAs, banner, inviteUrl }: GameProps) {
   const nameOf = useMemo(() => {
     const names = new Map(view.players.map((p) => [p.id, p.name]));
     return (id: string) => names.get(id) ?? "?";
@@ -26,9 +33,14 @@ export function Game({ view, dispatch, now, error, onQuit, viewAs }: GameProps) 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 lg:flex-row lg:items-start">
       <main className="flex min-w-0 flex-1 flex-col gap-4">
-        <TopBar view={view} onQuit={onQuit} viewAs={viewAs} />
+        <TopBar view={view} onQuit={onQuit} quitLabel={quitLabel} viewAs={viewAs} />
+        {banner && (
+          <p role="status" className="rounded-xl bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
+            {banner}
+          </p>
+        )}
         <PlayerStrip view={view} />
-        {view.phase === "lobby" && <Lobby view={view} dispatch={dispatch} />}
+        {view.phase === "lobby" && <Lobby view={view} dispatch={dispatch} inviteUrl={inviteUrl} />}
         {view.phase === "playing" && view.round?.phase === "writing" && (
           // Keyed so the draft resets for a new round or a different viewer.
           <Writing key={`${view.viewerId}:${view.roundNumber}`} view={view} dispatch={dispatch} now={now} />
@@ -51,7 +63,7 @@ export function Game({ view, dispatch, now, error, onQuit, viewAs }: GameProps) 
 
 // ---------------------------------------------------------------------------
 
-function TopBar({ view, onQuit, viewAs }: Pick<GameProps, "view" | "onQuit" | "viewAs">) {
+function TopBar({ view, onQuit, quitLabel, viewAs }: Pick<GameProps, "view" | "onQuit" | "quitLabel" | "viewAs">) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div>
@@ -62,6 +74,7 @@ function TopBar({ view, onQuit, viewAs }: Pick<GameProps, "view" | "onQuit" | "v
         </p>
       </div>
       <div className="flex items-center gap-2 text-xs">
+        {viewAs && (
         <label className="flex items-center gap-1 text-muted" title="Prototype aid: see exactly what another player sees">
           View as
           <select
@@ -76,8 +89,9 @@ function TopBar({ view, onQuit, viewAs }: Pick<GameProps, "view" | "onQuit" | "v
             ))}
           </select>
         </label>
+        )}
         <button onClick={onQuit} className="rounded-md border border-line px-2 py-1 text-muted hover:text-ink">
-          New game
+          {quitLabel}
         </button>
       </div>
     </header>
@@ -99,6 +113,11 @@ function PlayerStrip({ view }: { view: PlayerView }) {
             } ${p.isConnected ? "" : "opacity-50"}`}
           >
             <span className="font-medium">
+              {p.id === view.hostId && (
+                <span title="Host" aria-label="Host" className="mr-1">
+                  ★
+                </span>
+              )}
               {p.name}
               {p.id === view.viewerId && p.name.toLowerCase() !== "you" && " (you)"}
             </span>
@@ -156,22 +175,102 @@ function waitingText(names: string[]) {
 
 // ---------------------------------------------------------------------------
 
-function Lobby({ view, dispatch }: { view: PlayerView; dispatch: Dispatch }) {
+function Lobby({ view, dispatch, inviteUrl }: { view: PlayerView; dispatch: Dispatch; inviteUrl?: string }) {
+  const [copied, setCopied] = useState(false);
+  const me = view.viewerId;
+  const host = view.players.find((p) => p.id === view.hostId);
+  const present = view.players.filter((p) => p.isConnected).length;
+  const canStart = present >= MIN_PLAYERS;
+  const full = view.players.length >= MAX_PLAYERS;
+
+  const copy = async () => {
+    if (!inviteUrl) return;
+    try {
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ title: "Beyond Balderdash", text: `Join my game: room ${view.roomCode}`, url: inviteUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Share sheet dismissed or clipboard blocked: the code is on screen anyway.
+    }
+  };
+
   return (
-    <section className="animate-rise flex flex-col items-center gap-3 rounded-2xl border border-line bg-card p-6 text-center">
-      <h2 className="font-display text-2xl font-bold">Ready for another game?</h2>
-      <p className="text-muted">
-        {view.players.length} players · {view.settings.totalRounds} rounds
-      </p>
+    <section className="animate-rise flex flex-col gap-4">
+      <div className="rounded-2xl border border-line bg-card p-5 text-center shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">Room code</p>
+        <p className="mt-1 font-mono text-5xl font-bold tracking-[0.3em]">{view.roomCode}</p>
+        {inviteUrl && (
+          <button onClick={copy} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
+            {copied ? "Link copied!" : "Copy invite link"}
+          </button>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="mb-2 text-sm font-semibold">
+          Players <span className="font-normal text-muted">({view.players.length}/{MAX_PLAYERS})</span>
+        </h2>
+        <ul className="flex flex-col divide-y divide-line">
+          {view.players.map((p) => (
+            <li key={p.id} className={`flex items-center gap-2 py-2 ${p.isConnected ? "" : "opacity-50"}`}>
+              <span className="flex-1 font-medium">
+                {p.name}
+                {p.id === me && <span className="ml-1 text-muted">(you)</span>}
+              </span>
+              {p.id === view.hostId && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">host</span>}
+              {view.isHost && p.id !== me && (
+                <button
+                  onClick={() => dispatch({ type: "REMOVE_PLAYER", playerId: me, targetId: p.id, now: Date.now() })}
+                  aria-label={`Remove ${p.name}`}
+                  className="rounded px-2 text-muted hover:bg-paper hover:text-red-600"
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {view.isHost && !full && (
+          <button onClick={() => dispatch({ type: "ADD_BOT", playerId: me })} className="mt-2 text-sm text-accent underline underline-offset-4">
+            + Add a bot
+          </button>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="mb-3 text-sm font-semibold">
+          Settings {!view.isHost && <span className="font-normal text-muted">(the host picks these)</span>}
+        </h2>
+        <SettingsForm
+          settings={view.settings}
+          disabled={!view.isHost}
+          onChange={(patch) => dispatch({ type: "UPDATE_SETTINGS", playerId: me, settings: patch })}
+        />
+      </div>
+
       {view.isHost ? (
-        <button
-          onClick={() => dispatch({ type: "START_GAME", playerId: view.viewerId, now: Date.now() })}
-          className="rounded-xl bg-accent px-6 py-3 font-semibold text-white"
-        >
-          Start
-        </button>
+        <div className="flex flex-col items-center gap-1">
+          <button
+            disabled={!canStart}
+            onClick={() => dispatch({ type: "START_GAME", playerId: me, now: Date.now() })}
+            className="rounded-xl bg-accent px-8 py-3 text-lg font-semibold text-white disabled:opacity-40"
+          >
+            Start game
+          </button>
+          {!canStart && (
+            <p className="text-sm text-muted">
+              You need at least {MIN_PLAYERS} players. Invite friends or add a bot.
+            </p>
+          )}
+        </div>
       ) : (
-        <p className="text-sm text-muted">Waiting for the host to start.</p>
+        <p className="text-center text-sm text-muted">
+          {view.isSpectator ? "Watching." : `Waiting for ${host?.name ?? "the host"} to start…`}
+        </p>
       )}
     </section>
   );
@@ -187,7 +286,9 @@ function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: Dispatch
   return (
     <section className="flex flex-col gap-4">
       <WordHeader view={view} now={now} />
-      {editing ? (
+      {view.isSpectator ? (
+        <p className="text-center text-muted">Players are writing their definitions…</p>
+      ) : editing ? (
         <form
           className="animate-rise flex flex-col gap-2"
           onSubmit={(e) => {
@@ -252,7 +353,7 @@ function Voting({ view, dispatch, now }: { view: PlayerView; dispatch: Dispatch;
           return (
             <li key={d.id} className="animate-rise" style={{ animationDelay: `${i * 60}ms` }}>
               <button
-                disabled={d.isMine}
+                disabled={d.isMine || view.isSpectator}
                 aria-pressed={chosen}
                 onClick={() => dispatch({ type: "VOTE", playerId: view.viewerId, definitionId: d.id, now: Date.now() })}
                 className={`flex w-full items-start gap-3 rounded-xl border p-4 text-left text-lg transition ${

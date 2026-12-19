@@ -1,6 +1,8 @@
 import { nextRandom, shuffle } from "./rng";
+import { BOT_NAMES } from "./bots";
 import {
   MAX_DEFINITION_LENGTH,
+  MAX_NAME_LENGTH,
   REAL,
   type ActionResult,
   type Definition,
@@ -11,10 +13,12 @@ import {
   type RoundResult,
   type Settings,
 } from "./types";
+import { CATEGORY_LABELS } from "./words";
 import { WORDS } from "./words";
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
+const LOG_LIMIT = 150;
 
 export const DEFAULT_SETTINGS: Settings = {
   totalRounds: 5,
@@ -37,7 +41,6 @@ export function createGame(opts: {
   seed: number;
   settings?: Partial<Settings>;
 }): GameState {
-  if (opts.players.length === 0) throw new Error("A game needs at least one player.");
   const players: Player[] = opts.players.map((p) => ({
     id: p.id,
     name: p.name.trim() || "Player",
@@ -48,7 +51,7 @@ export function createGame(opts: {
   return {
     roomCode: opts.roomCode,
     phase: "lobby",
-    hostId: players[0].id,
+    hostId: players.find((p) => !p.isBot)?.id ?? "",
     players,
     currentRound: null,
     roundNumber: 0,
@@ -62,6 +65,16 @@ export function createGame(opts: {
 /** Pure reducer: never mutates `state`. Rejects illegal actions with a readable error. */
 export function applyAction(state: GameState, action: GameAction): ActionResult {
   switch (action.type) {
+    case "JOIN":
+      return join(state, action.playerId, action.name);
+    case "LEAVE":
+      return leave(state, action.playerId, action.now);
+    case "UPDATE_SETTINGS":
+      return updateSettings(state, action.playerId, action.settings);
+    case "ADD_BOT":
+      return addBot(state, action.playerId);
+    case "REMOVE_PLAYER":
+      return removePlayer(state, action.playerId, action.targetId);
     case "START_GAME":
       return startGame(state, action.playerId, action.now);
     case "SUBMIT_DEFINITION":
@@ -79,6 +92,112 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
     case "SET_CONNECTED":
       return setConnected(state, action.playerId, action.isConnected, action.now);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Room membership
+
+function join(state: GameState, playerId: string, rawName: string): ActionResult {
+  if (!playerId) return fail("Missing player id.");
+  const name = cleanName(rawName);
+  if (!name) return fail("Pick a name first.");
+  const existing = findPlayer(state, playerId);
+  if (existing?.isBot) return fail("That seat belongs to a bot.");
+
+  let next: GameState;
+  if (existing) {
+    next = {
+      ...state,
+      players: state.players.map((p) =>
+        p.id === playerId ? { ...p, name: uniqueName(state, name, playerId), isConnected: true } : p,
+      ),
+    };
+    if (!existing.isConnected) next = addLog(next, `${existing.name} is back.`);
+  } else {
+    if (state.players.length >= MAX_PLAYERS) return fail("The room is full.");
+    const player: Player = { id: playerId, name: uniqueName(state, name), score: 0, isConnected: true, isBot: false };
+    next = addLog({ ...state, players: [...state.players, player] }, `${player.name} joined.`);
+  }
+
+  // Claim the host role if nobody present holds it.
+  const host = findPlayer(next, next.hostId);
+  if (!host || !host.isConnected) {
+    next = { ...next, hostId: playerId };
+    if (host || state.players.length > 0) next = addLog(next, `${findPlayer(next, playerId)!.name} is now the host.`);
+  }
+  return ok(next);
+}
+
+function leave(state: GameState, playerId: string, now: number): ActionResult {
+  if (!findPlayer(state, playerId)) return ok(state);
+  if (state.phase === "lobby") return ok(dropPlayer(state, playerId, "left"));
+  return setConnected(state, playerId, false, now);
+}
+
+function removePlayer(state: GameState, hostId: string, targetId: string): ActionResult {
+  if (hostId !== state.hostId) return fail("Only the host can remove players.");
+  if (state.phase !== "lobby") return fail("Players can only be removed in the lobby.");
+  if (targetId === hostId) return fail("You can't remove yourself.");
+  if (!findPlayer(state, targetId)) return fail("Unknown player.");
+  return ok(dropPlayer(state, targetId, "was removed"));
+}
+
+function addBot(state: GameState, hostId: string): ActionResult {
+  if (hostId !== state.hostId) return fail("Only the host can add bots.");
+  if (state.phase !== "lobby") return fail("Bots can only be added in the lobby.");
+  if (state.players.length >= MAX_PLAYERS) return fail("The room is full.");
+  let n = 1;
+  while (findPlayer(state, `bot-${n}`)) n++;
+  const taken = new Set(state.players.map((p) => p.name.toLowerCase()));
+  const base = BOT_NAMES.find((b) => !taken.has(`${b} (bot)`.toLowerCase())) ?? `Bot ${n}`;
+  const bot: Player = { id: `bot-${n}`, name: `${base} (bot)`, score: 0, isConnected: true, isBot: true };
+  return ok(addLog({ ...state, players: [...state.players, bot] }, `${bot.name} joined.`));
+}
+
+function updateSettings(state: GameState, hostId: string, patch: Partial<Settings>): ActionResult {
+  if (hostId !== state.hostId) return fail("Only the host can change settings.");
+  if (state.phase !== "lobby") return fail("Settings can only be changed in the lobby.");
+  const s = { ...state.settings, ...patch };
+  const settings: Settings = {
+    totalRounds: clampInt(s.totalRounds, 1, 20),
+    definitionTimer: clampInt(s.definitionTimer, 10, 300),
+    votingTimer: clampInt(s.votingTimer, 10, 180),
+    categories: [...new Set(s.categories)].filter((c) => c in CATEGORY_LABELS),
+    pointsForFindingReal: clampInt(s.pointsForFindingReal, 0, 10),
+    pointsPerVoteReceived: clampInt(s.pointsPerVoteReceived, 0, 10),
+  };
+  return ok({ ...state, settings });
+}
+
+/** Removes a player entirely (lobby only) and hands on the host role if needed. */
+function dropPlayer(state: GameState, playerId: string, verb: string): GameState {
+  const player = findPlayer(state, playerId)!;
+  const next = addLog({ ...state, players: state.players.filter((p) => p.id !== playerId) }, `${player.name} ${verb}.`);
+  return playerId === state.hostId ? handOffHost(next) : next;
+}
+
+/** Gives the host role to a connected human. With nobody here, it waits for the next one to join. */
+function handOffHost(state: GameState): GameState {
+  const heir = state.players.find((p) => p.isConnected && !p.isBot);
+  if (!heir) return state;
+  return addLog({ ...state, hostId: heir.id }, `${heir.name} is now the host.`);
+}
+
+function cleanName(name: string): string {
+  return name.replace(/\s+/g, " ").trim().slice(0, MAX_NAME_LENGTH).trim();
+}
+
+function uniqueName(state: GameState, name: string, selfId?: string): string {
+  const taken = new Set(state.players.filter((p) => p.id !== selfId).map((p) => p.name.toLowerCase()));
+  if (!taken.has(name.toLowerCase())) return name;
+  let n = 2;
+  while (taken.has(`${name} ${n}`.toLowerCase())) n++;
+  return `${name} ${n}`;
+}
+
+function clampInt(value: unknown, min: number, max: number): number {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,7 +277,8 @@ function rematch(state: GameState, playerId: string): ActionResult {
         phase: "lobby",
         currentRound: null,
         roundNumber: 0,
-        players: state.players.map((p) => ({ ...p, score: 0 })),
+        // Players who left during the game don't keep a seat in the new lobby.
+        players: state.players.filter((p) => p.isConnected).map((p) => ({ ...p, score: 0 })),
       },
       "Rematch! Back to the lobby.",
     ),
@@ -169,16 +289,14 @@ function setConnected(state: GameState, playerId: string, isConnected: boolean, 
   const player = findPlayer(state, playerId);
   if (!player) return fail("Unknown player.");
   if (player.isConnected === isConnected) return ok(state);
+  // In the lobby there's no seat to keep: just free it.
+  if (!isConnected && state.phase === "lobby") return ok(dropPlayer(state, playerId, "left"));
   let next: GameState = {
     ...state,
     players: state.players.map((p) => (p.id === playerId ? { ...p, isConnected } : p)),
   };
   next = addLog(next, `${player.name} ${isConnected ? "reconnected" : "disconnected"}.`);
-  // Hand the host role to someone who is still here.
-  if (!isConnected && playerId === state.hostId) {
-    const heir = next.players.find((p) => p.isConnected && !p.isBot) ?? next.players.find((p) => p.isConnected);
-    if (heir) next = addLog({ ...next, hostId: heir.id }, `${heir.name} is now the host.`);
-  }
+  if (!isConnected && playerId === state.hostId) next = handOffHost(next);
   // A missing player shouldn't hold up the round.
   return ok(advanceIfComplete(next, now));
 }
@@ -301,5 +419,7 @@ function withRound(state: GameState, round: Round): GameState {
 
 function addLog(state: GameState, text: string): GameState {
   const seq = (state.log.at(-1)?.seq ?? 0) + 1;
-  return { ...state, log: [...state.log, { seq, round: state.roundNumber, text }] };
+  // Bounded, so long-lived rooms stay small to store and send.
+  const log = [...state.log, { seq, round: state.roundNumber, text }].slice(-LOG_LIMIT);
+  return { ...state, log };
 }

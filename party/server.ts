@@ -1,0 +1,166 @@
+import type * as Party from "partykit/server";
+import { BotScheduler } from "../src/game/bots";
+import { applyAction, createGame } from "../src/game/engine";
+import {
+  CLIENT_ACTION_TYPES,
+  MAX_MESSAGE_BYTES,
+  playerIdFromSecret,
+  type ClientMessage,
+  type RoomInfo,
+  type ServerMessage,
+} from "../src/game/protocol";
+import type { GameAction, GameState } from "../src/game/types";
+import { viewFor } from "../src/game/view";
+
+interface ConnState {
+  playerId: string;
+}
+
+/** How long a dropped connection keeps its seat before the player counts as away. */
+const RECONNECT_GRACE_MS = 8_000;
+const STORAGE_KEY = "game";
+
+/**
+ * One instance per room code. It owns the authoritative GameState, runs the
+ * same pure reducer as practice mode, and sends every connection only the
+ * view that player is allowed to see.
+ */
+export default class RoomServer implements Party.Server {
+  private game!: GameState;
+  private bots!: BotScheduler;
+  private phaseTimer: ReturnType<typeof setTimeout> | null = null;
+  private awayTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(readonly room: Party.Room) {}
+
+  async onStart() {
+    const saved = await this.room.storage.get<GameState>(STORAGE_KEY);
+    this.game = saved ?? createGame({ roomCode: this.room.id.toUpperCase(), players: [], seed: randomSeed() });
+    this.bots = new BotScheduler(randomSeed(), (action) => this.apply(action));
+    // After a restart nobody is connected yet: anyone who doesn't come back within the grace period is away.
+    for (const p of this.game.players) if (!p.isBot && p.isConnected) this.markAwaySoon(p.id);
+    this.afterChange(false);
+  }
+
+  async onConnect(conn: Party.Connection<ConnState>, ctx: Party.ConnectionContext) {
+    const secret = new URL(ctx.request.url).searchParams.get("secret") ?? "";
+    if (secret.length < 16 || secret.length > 128) {
+      conn.close(4000, "Missing player secret");
+      return;
+    }
+    const playerId = await playerIdFromSecret(secret);
+    conn.setState({ playerId });
+    this.cancelAway(playerId);
+
+    // Returning players get their seat back straight away.
+    const existing = this.game.players.find((p) => p.id === playerId);
+    if (existing && !existing.isConnected) {
+      this.apply({ type: "JOIN", playerId, name: existing.name, now: Date.now() });
+    }
+    this.sendView(conn);
+  }
+
+  onMessage(raw: string | ArrayBuffer | ArrayBufferView, sender: Party.Connection<ConnState>) {
+    const playerId = sender.state?.playerId;
+    if (!playerId || typeof raw !== "string" || raw.length > MAX_MESSAGE_BYTES) return;
+
+    let msg: ClientMessage;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    let action: GameAction | null = null;
+    if (msg?.t === "join" && typeof msg.name === "string") {
+      action = { type: "JOIN", playerId, name: msg.name, now: Date.now() };
+    } else if (msg?.t === "action" && msg.action && (CLIENT_ACTION_TYPES as readonly string[]).includes(msg.action.type)) {
+      // The server, not the client, decides who is acting and when.
+      action = { ...msg.action, playerId, now: Date.now() } as GameAction;
+    }
+    if (!action) return;
+
+    const error = this.apply(action);
+    if (error) send(sender, { t: "error", message: error });
+  }
+
+  onClose(conn: Party.Connection<ConnState>) {
+    const playerId = conn.state?.playerId;
+    if (playerId && !this.isOnline(playerId)) this.markAwaySoon(playerId);
+  }
+
+  /** GET /parties/main/:room — lets the join form check a code exists. */
+  async onRequest(req: Party.Request) {
+    if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
+    const info: RoomInfo = {
+      exists: this.game.players.some((p) => !p.isBot),
+      phase: this.game.players.length ? this.game.phase : null,
+      playerCount: this.game.players.filter((p) => p.isConnected).length,
+    };
+    return Response.json(info, { headers: { "Access-Control-Allow-Origin": "*" } });
+  }
+
+  // -------------------------------------------------------------------------
+
+  /** Applies an action; returns an error message if it was rejected. */
+  private apply(action: GameAction): string | null {
+    const result = applyAction(this.game, action);
+    if (!result.ok) return result.error;
+    if (result.state !== this.game) {
+      this.game = result.state;
+      this.afterChange(true);
+    }
+    return null;
+  }
+
+  private afterChange(persist: boolean) {
+    if (persist) void this.room.storage.put(STORAGE_KEY, this.game);
+    for (const conn of this.room.getConnections<ConnState>()) this.sendView(conn);
+    this.bots.update(this.game);
+    this.schedulePhaseEnd();
+  }
+
+  private sendView(conn: Party.Connection<ConnState>) {
+    const playerId = conn.state?.playerId;
+    if (!playerId) return;
+    send(conn, { t: "view", view: viewFor(this.game, playerId), serverNow: Date.now() });
+  }
+
+  private schedulePhaseEnd() {
+    if (this.phaseTimer) clearTimeout(this.phaseTimer);
+    this.phaseTimer = null;
+    const endsAt = this.game.phase === "playing" ? this.game.currentRound?.phaseEndsAt : null;
+    if (!endsAt) return;
+    this.phaseTimer = setTimeout(() => this.apply({ type: "TICK", now: Date.now() }), Math.max(0, endsAt - Date.now()) + 50);
+  }
+
+  private isOnline(playerId: string) {
+    for (const c of this.room.getConnections<ConnState>()) if (c.state?.playerId === playerId) return true;
+    return false;
+  }
+
+  private markAwaySoon(playerId: string) {
+    this.cancelAway(playerId);
+    this.awayTimers.set(
+      playerId,
+      setTimeout(() => {
+        this.awayTimers.delete(playerId);
+        if (!this.isOnline(playerId)) this.apply({ type: "SET_CONNECTED", playerId, isConnected: false, now: Date.now() });
+      }, RECONNECT_GRACE_MS),
+    );
+  }
+
+  private cancelAway(playerId: string) {
+    const t = this.awayTimers.get(playerId);
+    if (t) clearTimeout(t);
+    this.awayTimers.delete(playerId);
+  }
+}
+
+function send(conn: Party.Connection, msg: ServerMessage) {
+  conn.send(JSON.stringify(msg));
+}
+
+function randomSeed() {
+  return crypto.getRandomValues(new Uint32Array(1))[0] | 0;
+}

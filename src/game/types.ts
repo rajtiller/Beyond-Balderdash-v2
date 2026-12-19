@@ -92,6 +92,16 @@ export interface GameState {
 }
 
 export type GameAction =
+  /** Join (or rejoin) the room. Rejoining with the same id restores your seat and score. */
+  | { type: "JOIN"; playerId: string; name: string; now: number }
+  /** Leave on purpose. In the lobby your seat is freed; mid-game you're marked away. */
+  | { type: "LEAVE"; playerId: string; now: number }
+  /** Host, lobby only. Values are clamped to sensible ranges. */
+  | { type: "UPDATE_SETTINGS"; playerId: string; settings: Partial<Settings> }
+  /** Host, lobby only: add a simulated player. */
+  | { type: "ADD_BOT"; playerId: string }
+  /** Host, lobby only: remove a player or bot. */
+  | { type: "REMOVE_PLAYER"; playerId: string; targetId: string; now: number }
   | { type: "START_GAME"; playerId: string; now: number }
   | { type: "SUBMIT_DEFINITION"; playerId: string; text: string; now: number }
   | { type: "VOTE"; playerId: string; definitionId: string; now: number }
@@ -108,3 +118,4 @@ export type GameAction =
 export type ActionResult = { ok: true; state: GameState } | { ok: false; error: string };
 
 export const MAX_DEFINITION_LENGTH = 160;
+export const MAX_NAME_LENGTH = 20;

@@ -1,52 +1,141 @@
 "use client";
 
-import { useState } from "react";
-import { Game } from "@/components/Game";
-import { BOT_NAMES, Setup, type SetupResult } from "@/components/Setup";
-import { useLocalGame } from "@/components/useLocalGame";
-import { applyAction, createGame } from "@/game/engine";
-import type { GameState } from "@/game/types";
-import { viewFor } from "@/game/view";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { getSavedName, isValidCode, newRoomCode, normalizeCode, roomHttpUrl, saveName } from "@/components/identity";
+import type { RoomInfo } from "@/game/protocol";
 
-const HUMAN_ID = "p0";
-
-function newRoomCode() {
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  return Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
-}
-
-function startLocalGame(setup: SetupResult): GameState {
-  const game = createGame({
-    roomCode: newRoomCode(),
-    seed: Math.floor(Math.random() * 2 ** 31),
-    settings: setup.settings,
-    players: [
-      { id: HUMAN_ID, name: setup.name },
-      ...BOT_NAMES.slice(0, setup.botCount).map((name, i) => ({ id: `p${i + 1}`, name, isBot: true })),
-    ],
-  });
-  const started = applyAction(game, { type: "START_GAME", playerId: HUMAN_ID, now: Date.now() });
-  if (!started.ok) throw new Error(started.error);
-  return started.state;
+async function fetchRoom(code: string): Promise<RoomInfo> {
+  const res = await fetch(roomHttpUrl(code));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
 export default function Home() {
-  const [game, setGame] = useState<{ key: number; state: GameState } | null>(null);
-  if (!game) return <Setup onStart={(setup) => setGame({ key: Date.now(), state: startLocalGame(setup) })} />;
-  return <LocalGame key={game.key} initial={game.state} onQuit={() => setGame(null)} />;
-}
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState<"create" | "join" | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-function LocalGame({ initial, onQuit }: { initial: GameState; onQuit: () => void }) {
-  const { state, dispatch, error, now } = useLocalGame(initial);
-  const [viewerId, setViewerId] = useState(HUMAN_ID);
+  useEffect(() => setName(getSavedName()), []);
+
+  const needName = () => {
+    if (name.trim()) {
+      saveName(name);
+      return false;
+    }
+    setError("Enter your name first.");
+    return true;
+  };
+
+  const create = async () => {
+    if (needName()) return;
+    setBusy("create");
+    setError(null);
+    try {
+      // Codes are random; just make sure we don't land in someone else's room.
+      let room = newRoomCode();
+      for (let i = 0; i < 5 && (await fetchRoom(room)).exists; i++) room = newRoomCode();
+      router.push(`/room/${room}`);
+    } catch {
+      setError("Can't reach the game server. Is it running?");
+      setBusy(null);
+    }
+  };
+
+  const join = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (needName()) return;
+    if (!isValidCode(code)) return setError("Room codes are 4 letters.");
+    setBusy("join");
+    setError(null);
+    try {
+      const info = await fetchRoom(code);
+      if (!info.exists) {
+        setError(`No room called ${code}. Check the code with your host.`);
+        setBusy(null);
+        return;
+      }
+      router.push(`/room/${code}`);
+    } catch {
+      setError("Can't reach the game server. Is it running?");
+      setBusy(null);
+    }
+  };
+
   return (
-    <Game
-      view={viewFor(state, viewerId)}
-      dispatch={dispatch}
-      now={now}
-      error={error}
-      onQuit={onQuit}
-      viewAs={{ options: state.players.map((p) => ({ id: p.id, name: p.name })), onChange: setViewerId }}
-    />
+    <main className="mx-auto flex max-w-md flex-col gap-6 px-5 py-10">
+      <header className="text-center">
+        <h1 className="font-display text-4xl font-bold tracking-tight">Beyond Balderdash</h1>
+        <p className="mt-2 text-muted">Write a fake definition. Find the real one. Fool your friends.</p>
+      </header>
+
+      <section className="flex flex-col gap-5 rounded-2xl border border-line bg-card p-5 shadow-sm">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Your name
+          <input
+            value={name}
+            maxLength={20}
+            autoComplete="nickname"
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Sam"
+            className="w-full rounded-lg border border-line px-3 py-2 text-lg outline-accent"
+          />
+        </label>
+
+        <button
+          onClick={create}
+          disabled={busy !== null}
+          className="rounded-xl bg-accent py-3 text-lg font-semibold text-white hover:opacity-90 disabled:opacity-50"
+        >
+          {busy === "create" ? "Creating…" : "Create a room"}
+        </button>
+
+        <div className="flex items-center gap-3 text-xs uppercase tracking-widest text-muted">
+          <span className="h-px flex-1 bg-line" />
+          or join one
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form onSubmit={join} className="flex gap-2">
+          <input
+            value={code}
+            onChange={(e) => setCode(normalizeCode(e.target.value))}
+            placeholder="CODE"
+            aria-label="Room code"
+            autoCapitalize="characters"
+            autoComplete="off"
+            className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-center font-mono text-lg tracking-[0.4em] outline-accent"
+          />
+          <button
+            disabled={busy !== null || code.length !== 4}
+            className="rounded-xl border-2 border-accent px-5 font-semibold text-accent disabled:opacity-40"
+          >
+            {busy === "join" ? "…" : "Join"}
+          </button>
+        </form>
+
+        {error && (
+          <p role="alert" className="text-center text-sm text-red-600">
+            {error}
+          </p>
+        )}
+      </section>
+
+      <a href="/practice" className="text-center text-sm text-muted underline underline-offset-4 hover:text-ink">
+        Practice on your own against bots
+      </a>
+
+      <section className="text-sm text-muted">
+        <h2 className="mb-1 font-semibold text-ink">How to play</h2>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>Everyone sees an obscure word and privately writes a convincing fake definition.</li>
+          <li>All definitions, plus the real one, are shuffled and shown anonymously.</li>
+          <li>Vote for the one you think is real. You can&apos;t vote for your own.</li>
+          <li>+2 for finding the real definition, +1 for every player your fake fools.</li>
+        </ol>
+      </section>
+    </main>
   );
 }

@@ -1,70 +1,84 @@
 # Beyond Balderdash v2
 
-A real-time web version of Beyond Balderdash: everyone sees an obscure word, privately writes a fake definition, then votes on which definition is real. No talking, no texting: submissions and votes happen privately in the app.
+A real-time multiplayer web version of Beyond Balderdash: everyone sees an obscure word, privately writes a fake definition, then votes on which definition is real. No talking, no texting: submissions and votes happen privately in the app.
 
-**Status: Phase 1, a local prototype.** You play on one device against 2–5 simulated players, to tune the write → vote → reveal loop before adding networking.
+**Status: Phase 2.** Online rooms work: create a room, share the 4-letter code or link, and play from any phone or laptop. You can also practice alone against bots.
 
-## Run it
+## Run it locally
+
+You need two terminals: one for the game server (PartyKit), one for the website (Next.js).
 
 ```bash
 npm install
 ```
 
 ```bash
+npm run party
+```
+
+```bash
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Open http://localhost:3000. To try multiplayer on one computer, open the room link in a second browser or a private window (each browser counts as a separate player).
 
 ```bash
 npm test
 ```
 
-## How a round works
+## Deploy
 
-1. **Writing.** A word is shown with its category and a countdown. Each player privately writes a definition (up to 160 characters) and can edit it until the phase ends. Everyone sees *who* has submitted, never *what*.
-2. **Voting.** As soon as everyone has submitted, or the timer runs out, all definitions plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes.
-3. **Reveal.** Voting ends when everyone has voted or time is up. The real definition is shown along with who wrote each fake and who voted for it.
+1. Deploy the room server to PartyKit. This asks you to log in the first time and prints the server's host, such as `beyond-balderdash.<your-user>.partykit.dev`.
 
-**Scoring** (configurable in `Settings`):
+   ```bash
+   npm run deploy:party
+   ```
 
-- +2 for voting for the real definition
-- +1 for each other player who votes for your fake
+2. Deploy the Next.js site anywhere that runs Next (Vercel works out of the box), with this environment variable set to that host:
 
-The host can end writing or voting early, and moves the game on from each reveal. After the last round there's a podium and a rematch button.
+   ```
+   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-user>.partykit.dev
+   ```
 
-## Prototype aids
+## How to play
 
-- **View as**: the dropdown in the top bar shows the game exactly as any player sees it. This is how to check the private → public transition. You can also act as that player.
-- **Game log**: a running log, so someone who looks away (or joins late, in Phase 2) can catch up.
+1. **Lobby.** Someone creates a room and becomes the host. Others join with the code or the invite link. The host picks the number of rounds, timer lengths and word categories, can add bots to fill seats, and starts the game. Rooms hold 3–8 players; anyone past 8 watches as a spectator.
+2. **Writing.** A word is shown with its category and a countdown. Each player privately writes a definition (up to 160 characters) and can edit it until the phase ends. Everyone sees *who* has submitted, never *what*.
+3. **Voting.** As soon as everyone has submitted, or the timer runs out, all definitions plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes.
+4. **Reveal.** The real definition is shown along with who wrote each fake and who voted for what.
 
-## Code layout
+**Scoring:** +2 for voting for the real definition, +1 for each other player who votes for your fake.
+
+The host can end writing or voting early and moves the game on after each reveal. After the last round there's a podium and a rematch button.
+
+**Dropping out:** if you lose connection or reload, you keep your seat and score and rejoin automatically. After 8 seconds away, the round stops waiting for you. If the host leaves, another person present takes over. Bots never become host.
+
+## How it works
 
 ```
-src/game/         Pure, framework-free game logic (runs unchanged on a server)
+party/server.ts   PartyKit room server: one instance per room code
+src/game/         Pure, framework-free game logic, shared by server and browser
   types.ts        State, actions, settings
   engine.ts       createGame + applyAction: a pure reducer that validates every action
   view.ts         viewFor(state, playerId): the redacted view one player may see
-  bots.ts         Simulated players. They only see their own view
-  words.ts        Starter word list (47 words, 5 categories) + decoy definitions
+  protocol.ts     Messages between browser and server; player ids
+  bots.ts         Simulated players and their scheduler. They only see their own view
+  words.ts        Starter word list (47 words, 5 categories) + decoys for bots
   rng.ts          Seeded RNG: a game replays identically from its seed + actions
-  engine.test.ts  Rules tests (vitest)
-src/components/
-  useLocalGame.ts Runs the engine in the browser with a clock and the bots
-  Setup.tsx       New-game screen
-  Game.tsx        All in-game screens (writing, voting, reveal, final scores)
+  engine.test.ts  Rules and room tests (vitest)
+src/app/          Pages: home (create/join), /room/[code], /practice
+src/components/   Screens, plus useRoom (online) and useLocalGame (practice)
 ```
 
-Design choices that set up Phase 2:
+- **Server-authoritative.** The room server runs the same reducer the tests cover. Clients send intentions ("vote for d3"); the server decides who sent it and when, applies it, and saves the result, so a room survives a server restart.
+- **Privacy is enforced by data, not CSS.** Each connection receives only `viewFor(state, itsPlayerId)`: other players' definitions stay off the wire until voting, and authors and votes until the reveal.
+- **Identity without accounts.** Each browser keeps a random secret in local storage. The server derives your public player id from a hash of it, so seeing someone's id in the player list doesn't let you take their seat.
+- **Timers follow the server's clock.** Deadlines are server timestamps; each client corrects for its own clock offset, so countdowns agree across devices.
 
-- **Server-authoritative by construction.** All rules live in `applyAction`. Time is passed in on each action (`now`) and deadlines are stored as timestamps, so a server can run the same reducer and send `TICK`s.
-- **Privacy is enforced by data, not CSS.** The UI renders only `viewFor(state, playerId)`, which leaves out other players' submissions until voting and authors/votes until the reveal. A server sends each client only its own view.
-- **Swap the hook, keep the components.** Phase 2 replaces `useLocalGame` with a hook that sends actions to a room server and receives a `PlayerView`.
-
-Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, Vitest. shadcn/ui and Zustand from the plan aren't added yet; the prototype doesn't need them, and they slot in without touching the engine.
+Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, PartyKit, Vitest. shadcn/ui and Zustand from the original plan aren't needed yet.
 
 ## Roadmap
 
-- **Phase 2 – Multiplayer:** PartyKit room server running `applyAction`; create/join with a 4-letter code; presence; reconnects (`SET_CONNECTED` already hands off the host role and stops the round waiting on absent players).
-- **Phase 3 – Polish:** settings in the lobby, shuffle and score animations, sound, spectator mode.
+- **Phase 3 – Polish:** shuffle and score animations, sound, a nicer reveal sequence, rename yourself in the lobby.
 - **Phase 4 – Content:** 200–500 words, custom word packs, alternate scoring (e.g. a bonus for writing a definition close to the real one).
+- Room cleanup: rooms are kept in PartyKit storage indefinitely; expire idle ones.

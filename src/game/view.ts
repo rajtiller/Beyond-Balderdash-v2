@@ -11,6 +11,9 @@ export interface PlayerView {
   phase: GameState["phase"];
   viewerId: string;
   isHost: boolean;
+  /** Watching without a seat (room full, or joined as a spectator). */
+  isSpectator: boolean;
+  hostId: string;
   players: (Player & { hasSubmitted: boolean; hasVoted: boolean })[];
   roundNumber: number;
   settings: Settings;
@@ -52,6 +55,8 @@ export function viewFor(state: GameState, viewerId: string): PlayerView {
     phase: state.phase,
     viewerId,
     isHost: viewerId === state.hostId,
+    isSpectator: !state.players.some((p) => p.id === viewerId),
+    hostId: state.hostId,
     players: state.players.map((p) => ({
       ...p,
       hasSubmitted: !!round && p.id in round.submissions,

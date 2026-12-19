@@ -194,3 +194,81 @@ describe("flow", () => {
     expect(s.currentRound!.category).toBe("actions");
   });
 });
+
+describe("rooms", () => {
+  const empty = () => createGame({ roomCode: "ROOM", seed: 1, players: [] });
+  const join = (s: GameState, id: string, name = id) => act(s, { type: "JOIN", playerId: id, name, now: T0 });
+
+  it("the first human to join hosts; names are cleaned and made unique", () => {
+    let s = join(empty(), "a", "  Sam   Lee ");
+    s = join(s, "b", "sam lee");
+    expect(s.hostId).toBe("a");
+    expect(s.players.map((p) => p.name)).toEqual(["Sam Lee", "sam lee 2"]);
+    expect(rejects(s, { type: "JOIN", playerId: "c", name: "   ", now: T0 })).toMatch(/name/);
+  });
+
+  it("rejoining keeps your seat and score", () => {
+    let s = started();
+    s = act(s, { type: "SET_CONNECTED", playerId: "p2", isConnected: false, now: T0 });
+    s = { ...s, players: s.players.map((p) => (p.id === "p2" ? { ...p, score: 7 } : p)) };
+    s = join(s, "p2", "P2");
+    expect(s.players).toHaveLength(4);
+    expect(s.players.find((p) => p.id === "p2")).toMatchObject({ score: 7, isConnected: true });
+  });
+
+  it("in the lobby, leaving frees the seat and passes the host role to a human", () => {
+    let s = join(join(empty(), "a"), "b");
+    s = act(s, { type: "ADD_BOT", playerId: "a" });
+    s = act(s, { type: "LEAVE", playerId: "a", now: T0 });
+    expect(s.players.map((p) => p.id)).toEqual(["b", "bot-1"]);
+    expect(s.hostId).toBe("b");
+  });
+
+  it("a bot never becomes host; the next human to arrive does", () => {
+    let s = act(join(empty(), "a"), { type: "ADD_BOT", playerId: "a" });
+    s = act(s, { type: "LEAVE", playerId: "a", now: T0 });
+    expect(s.hostId).toBe("a");
+    s = join(s, "z");
+    expect(s.hostId).toBe("z");
+  });
+
+  it("caps the room at 8 seats", () => {
+    let s = join(empty(), "h");
+    for (let i = 0; i < 7; i++) s = act(s, { type: "ADD_BOT", playerId: "h" });
+    expect(s.players).toHaveLength(8);
+    expect(rejects(s, { type: "JOIN", playerId: "late", name: "Late", now: T0 })).toMatch(/full/);
+    expect(rejects(s, { type: "ADD_BOT", playerId: "h" })).toMatch(/full/);
+  });
+
+  it("only the host edits settings, in the lobby, within limits", () => {
+    let s = join(join(empty(), "a"), "b");
+    expect(rejects(s, { type: "UPDATE_SETTINGS", playerId: "b", settings: { totalRounds: 3 } })).toMatch(/host/);
+    s = act(s, {
+      type: "UPDATE_SETTINGS",
+      playerId: "a",
+      settings: { totalRounds: 99, votingTimer: 1, categories: ["people", "bogus" as never, "people"] },
+    });
+    expect(s.settings).toMatchObject({ totalRounds: 20, votingTimer: 10, categories: ["people"] });
+  });
+
+  it("only the host can remove players, and only in the lobby", () => {
+    let s = join(join(empty(), "a"), "b");
+    expect(rejects(s, { type: "REMOVE_PLAYER", playerId: "b", targetId: "a", now: T0 })).toMatch(/host/);
+    s = act(s, { type: "REMOVE_PLAYER", playerId: "a", targetId: "b", now: T0 });
+    expect(s.players.map((p) => p.id)).toEqual(["a"]);
+  });
+
+  it("players can join mid-game and take part in the current round", () => {
+    let s = join(started(3), "late", "Late");
+    expect(s.players).toHaveLength(4);
+    s = allSubmit(s);
+    expect(s.currentRound!.definitions).toHaveLength(5);
+  });
+
+  it("spectators see no private data", () => {
+    const s = act(started(), { type: "SUBMIT_DEFINITION", playerId: "p1", text: "secret", now: T0 });
+    const v = viewFor(s, "watcher");
+    expect(v.isSpectator).toBe(true);
+    expect(JSON.stringify(v)).not.toContain("secret");
+  });
+});
