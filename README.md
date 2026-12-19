@@ -28,17 +28,33 @@ npm test
 
 ## Deploy
 
-1. Deploy the room server to PartyKit. This asks you to log in the first time and prints the server's host, such as `beyond-balderdash.<your-user>.partykit.dev`.
+Two free services: **PartyKit** runs the game server (live rooms, timers), and **Netlify** serves the website. Netlify can't host the game server itself, because rooms need connections that stay open.
+
+1. **Game server (PartyKit).** From the project folder on your computer:
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npx partykit login
+   ```
 
    ```bash
    npm run deploy:party
    ```
 
-2. Deploy the Next.js site anywhere that runs Next (Vercel works out of the box), with this environment variable set to that host:
+   Login opens GitHub in your browser; that creates your PartyKit account. The deploy prints the server's address, such as `beyond-balderdash.<your-github-name>.partykit.dev`.
+
+2. **Website (Netlify).** In Netlify: *Add new site → Import an existing project → GitHub →* this repository. The build settings come from `netlify.toml`. Before the first deploy, open *Site configuration → Environment variables* and add:
 
    ```
-   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-user>.partykit.dev
+   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-github-name>.partykit.dev
    ```
+
+   Use just the address from step 1, without `https://`. Then deploy. Every push to `main` redeploys the site.
+
+3. When you change anything under `party/` or `src/game/`, run `npm run deploy:party` again: the game server doesn't redeploy on its own.
 
 ## How to play
 
