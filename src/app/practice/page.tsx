@@ -6,7 +6,7 @@ import { Setup, type SetupResult } from "@/components/Setup";
 import { BOT_NAMES } from "@/game/bots";
 import { useLocalGame } from "@/components/useLocalGame";
 import { applyAction, createGame } from "@/game/engine";
-import type { GameState } from "@/game/types";
+import type { GameAction, GameState } from "@/game/types";
 import { viewFor } from "@/game/view";
 
 const HUMAN_ID = "p0";
@@ -26,9 +26,19 @@ function startLocalGame(setup: SetupResult): GameState {
       ...BOT_NAMES.slice(0, setup.botCount).map((name, i) => ({ id: `p${i + 1}`, name, isBot: true })),
     ],
   });
-  const started = applyAction(game, { type: "START_GAME", playerId: HUMAN_ID, now: Date.now() });
-  if (!started.ok) throw new Error(started.error);
-  return started.state;
+  // Same steps a host takes in an online lobby.
+  const steps: GameAction[] = [
+    ...(setup.pack ? [{ type: "SET_WORD_PACK", playerId: HUMAN_ID, text: setup.pack } as const] : []),
+    { type: "UPDATE_SETTINGS", playerId: HUMAN_ID, settings: setup.settings },
+    { type: "START_GAME", playerId: HUMAN_ID, now: Date.now() },
+  ];
+  let state = game;
+  for (const step of steps) {
+    const result = applyAction(state, step);
+    if (!result.ok) throw new Error(result.error);
+    state = result.state;
+  }
+  return state;
 }
 
 export default function PracticePage() {

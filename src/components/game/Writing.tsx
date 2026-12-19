@@ -17,7 +17,8 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
       <WordHeader view={view} now={now} />
       {view.isSpectator ? (
         <p className="text-center text-muted">Players are writing their definitions…</p>
-      ) : editing ? (
+      ) : editing || round.myDefinition === null ? (
+        // Stays open until the server has accepted it, so a refused definition isn't lost.
         <form
           className="animate-rise flex flex-col gap-2"
           onSubmit={(e) => {

@@ -22,9 +22,9 @@ export function planBotMove(view: PlayerView, random: () => number, now: number)
   const me = view.viewerId;
 
   if (round.phase === "writing" && round.myDefinition === null) {
-    const kind = wordById(round.word)?.kind ?? "thing";
-    // Bots in the same round should write different decoys.
-    const pool = DECOYS[kind];
+    // House words have no part of speech: draw from every decoy.
+    const kind = wordById(round.word)?.kind;
+    const pool = kind ? DECOYS[kind] : Object.values(DECOYS).flat();
     const offset = Number(me.replace(/\D/g, "")) || 0;
     // Same base for every bot this round, shifted by seat, so decoys rarely repeat.
     const base = Math.abs(seedFromString(round.word));

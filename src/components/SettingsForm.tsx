@@ -1,11 +1,30 @@
 "use client";
 
-import type { Category, Settings } from "@/game/types";
+import { SCORING_PRESETS } from "@/game/engine";
+import { BUILT_IN_CATEGORIES, type Category, type Settings } from "@/game/types";
 import { CATEGORY_LABELS } from "@/game/words";
 
 const ROUND_OPTIONS = [3, 5, 7, 10, 15];
 const WRITE_OPTIONS = [30, 45, 60, 90, 120, 180];
 const VOTE_OPTIONS = [15, 20, 30, 45, 60, 90];
+const POINT_OPTIONS = [0, 1, 2, 3, 4, 5];
+
+type PresetKey = keyof typeof SCORING_PRESETS;
+
+function presetOf(s: Settings): PresetKey | "custom" {
+  const found = (Object.keys(SCORING_PRESETS) as PresetKey[]).find((k) => {
+    const p = SCORING_PRESETS[k];
+    return p.pointsForFindingReal === s.pointsForFindingReal && p.pointsPerVoteReceived === s.pointsPerVoteReceived && p.bestBluffBonus === s.bestBluffBonus;
+  });
+  return found ?? "custom";
+}
+
+/** One line describing the scoring, e.g. for the rules. */
+export function scoringSummary(s: Settings): string {
+  const parts = [`+${s.pointsForFindingReal} for finding the real definition`, `+${s.pointsPerVoteReceived} for each player your fake fools`];
+  if (s.bestBluffBonus) parts.push(`+${s.bestBluffBonus} for the round's best bluff`);
+  return parts.join(", ") + ".";
+}
 
 /** Game settings. Read-only for everyone but the host. */
 export function SettingsForm({
@@ -29,10 +48,16 @@ export function SettingsForm({
         <Choice label="Writing" unit="s" value={settings.definitionTimer} options={WRITE_OPTIONS} onChange={(v) => onChange({ definitionTimer: v })} />
         <Choice label="Voting" unit="s" value={settings.votingTimer} options={VOTE_OPTIONS} onChange={(v) => onChange({ votingTimer: v })} />
       </div>
-      <div className="flex flex-col gap-1.5 text-sm font-medium">
-        Categories <span className="font-normal text-muted">(none selected means all)</span>
+      <Scoring settings={settings} onChange={onChange} />
+      <div className={`flex flex-col gap-1.5 text-sm font-medium ${settings.wordSource === "house" ? "opacity-50" : ""}`}>
+        <span>
+          Categories{" "}
+          <span className="font-normal text-muted">
+            {settings.wordSource === "house" ? "(built-in words are off)" : "of built-in words (none selected means all)"}
+          </span>
+        </span>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => {
+          {BUILT_IN_CATEGORIES.map((c) => {
             const on = settings.categories.includes(c);
             return (
               <button
@@ -73,5 +98,40 @@ function Choice(props: { label: string; unit?: string; value: number; options: n
         ))}
       </select>
     </label>
+  );
+}
+
+function Scoring({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
+  const preset = presetOf(settings);
+  return (
+    <div className="flex flex-col gap-2 text-sm font-medium">
+      <label className="flex flex-col gap-1.5">
+        Scoring
+        <select
+          value={preset}
+          onChange={(e) => {
+            const key = e.target.value as PresetKey | "custom";
+            if (key !== "custom") {
+              const { label: _label, ...points } = SCORING_PRESETS[key];
+              onChange(points);
+            }
+          }}
+          className="w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
+        >
+          {(Object.keys(SCORING_PRESETS) as PresetKey[]).map((k) => (
+            <option key={k} value={k}>
+              {SCORING_PRESETS[k].label}
+            </option>
+          ))}
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <div className="grid grid-cols-3 gap-3">
+        <Choice label="Finding it" value={settings.pointsForFindingReal} options={POINT_OPTIONS} onChange={(v) => onChange({ pointsForFindingReal: v })} />
+        <Choice label="Per fooled" value={settings.pointsPerVoteReceived} options={POINT_OPTIONS} onChange={(v) => onChange({ pointsPerVoteReceived: v })} />
+        <Choice label="Best bluff" value={settings.bestBluffBonus} options={POINT_OPTIONS} onChange={(v) => onChange({ bestBluffBonus: v })} />
+      </div>
+      <p className="font-normal text-muted">{scoringSummary(settings)}</p>
+    </div>
   );
 }

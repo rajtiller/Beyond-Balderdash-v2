@@ -5,6 +5,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from "@/game/engine";
 import { MAX_NAME_LENGTH } from "@/game/types";
 import type { PlayerView } from "@/game/view";
 import { SettingsForm } from "../SettingsForm";
+import { WordPackPanel } from "../WordPackPanel";
 import type { Dispatch } from "./shared";
 
 export function Lobby({
@@ -82,6 +83,21 @@ export function Lobby({
             + Add a bot
           </button>
         )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <WordPackPanel
+          // Remount when the pack changes hands, so the editor starts from the right text.
+          key={view.wordPack?.authorId ?? "none"}
+          canEdit={view.isHost}
+          source={view.settings.wordSource}
+          onSourceChange={(wordSource) => dispatch({ type: "UPDATE_SETTINGS", playerId: me, settings: { wordSource } })}
+          loadedCount={view.wordPack?.wordCount ?? null}
+          loadedBy={view.players.find((p) => p.id === view.wordPack?.authorId)?.name ?? null}
+          loadedText={view.wordPack?.text ?? null}
+          onLoad={(text) => dispatch({ type: "SET_WORD_PACK", playerId: me, text })}
+          poolSize={view.poolSize}
+        />
       </div>
 
       <div className="rounded-2xl border border-line bg-card p-4">

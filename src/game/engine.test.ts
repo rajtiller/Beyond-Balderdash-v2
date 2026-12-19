@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame, ROUND_INTRO_MS } from "./engine";
+import { applyAction, createGame, ROUND_INTRO_MS, SCORING_PRESETS } from "./engine";
+import { parsePack } from "./packs";
+import { WORDS } from "./words";
 import { REAL, type GameAction, type GameState } from "./types";
 import { viewFor } from "./view";
 
@@ -122,9 +124,9 @@ describe("voting", () => {
 
     const round = s.currentRound!;
     expect(round.phase).toBe("reveal");
-    expect(round.results!.p0).toEqual({ delta: 4, foundReal: true, fooled: 2 });
-    expect(round.results!.p1).toEqual({ delta: 0, foundReal: false, fooled: 0 });
-    expect(round.results!.p3).toEqual({ delta: 2, foundReal: true, fooled: 0 });
+    expect(round.results!.p0).toEqual({ delta: 4, foundReal: true, fooled: 2, bestBluff: true, knewIt: false });
+    expect(round.results!.p1).toEqual({ delta: 0, foundReal: false, fooled: 0, bestBluff: false, knewIt: false });
+    expect(round.results!.p3).toEqual({ delta: 2, foundReal: true, fooled: 0, bestBluff: false, knewIt: false });
     expect(s.players.map((p) => p.score)).toEqual([4, 0, 0, 2]);
 
     const view = viewFor(s, "p1");
@@ -278,5 +280,144 @@ describe("rooms", () => {
     const v = viewFor(s, "watcher");
     expect(v.isSpectator).toBe(true);
     expect(JSON.stringify(v)).not.toContain("secret");
+  });
+});
+
+describe("word list", () => {
+  it("has about 250 distinct words with tidy, short definitions", () => {
+    expect(WORDS.length).toBeGreaterThanOrEqual(200);
+    expect(new Set(WORDS.map((w) => w.word)).size).toBe(WORDS.length);
+    for (const w of WORDS) {
+      // Real definitions must pass as player-written ones.
+      expect(w.definition.length, w.word).toBeLessThanOrEqual(160);
+      expect(w.definition, w.word).toMatch(/^[A-Z“"].*[.!?]$/);
+      // A definition that repeats its word is a giveaway.
+      expect(w.definition.toLowerCase(), w.word).not.toContain(w.word.toLowerCase());
+    }
+  });
+});
+
+describe("house word packs", () => {
+  const room = () => {
+    let s = createGame({ roomCode: "P", seed: 3, players: [] });
+    for (const id of ["host", "b", "c"]) s = act(s, { type: "JOIN", playerId: id, name: id, now: T0 });
+    return s;
+  };
+  const PACK = "# our words\nGrandpa's hat: The old fedora nobody is allowed to touch.\nzorp - A noise the dishwasher makes.\n\nflumph\tTo sit down very heavily.";
+
+  it("parses word: definition lines in several formats", () => {
+    const { words, errors } = parsePack(PACK);
+    expect(errors).toEqual([]);
+    expect(words.map((w) => [w.word, w.definition])).toEqual([
+      ["Grandpa's hat", "The old fedora nobody is allowed to touch."],
+      ["zorp", "A noise the dishwasher makes."],
+      ["flumph", "To sit down very heavily."],
+    ]);
+  });
+
+  it("reports bad lines by number", () => {
+    const { errors } = parsePack("good: fine\njust a word\ngood: again\nlong: " + "x".repeat(200));
+    expect(errors).toEqual([
+      'Line 2: write it as "word: definition".',
+      'Line 3: "good" is already in the pack.',
+      "Line 4: keep the definition under 160 characters, like the players' fakes.",
+    ]);
+  });
+
+  it("only the host loads a pack; bad packs are refused whole", () => {
+    const s = room();
+    expect(rejects(s, { type: "SET_WORD_PACK", playerId: "b", text: PACK })).toMatch(/host/);
+    expect(rejects(s, { type: "SET_WORD_PACK", playerId: "host", text: "oops" })).toMatch(/Line 1/);
+    const loaded = act(s, { type: "SET_WORD_PACK", playerId: "host", text: PACK });
+    expect(loaded.wordPack!.words).toHaveLength(3);
+    expect(loaded.settings.wordSource).toBe("mixed");
+    const cleared = act(loaded, { type: "SET_WORD_PACK", playerId: "host", text: "  " });
+    expect(cleared.wordPack).toBeNull();
+    expect(cleared.settings.wordSource).toBe("builtin");
+  });
+
+  it("plays only house words when asked, and keeps their definitions from other players", () => {
+    let s = act(room(), { type: "SET_WORD_PACK", playerId: "host", text: PACK });
+    s = act(s, { type: "UPDATE_SETTINGS", playerId: "host", settings: { wordSource: "house" } });
+    const guest = JSON.stringify(viewFor(s, "b"));
+    expect(guest).not.toContain("dishwasher");
+    expect(viewFor(s, "b").wordPack).toEqual({ authorId: "host", wordCount: 3, text: null });
+    expect(viewFor(s, "host").wordPack!.text).toBe(PACK);
+    expect(viewFor(s, "b").poolSize).toBe(3);
+
+    s = act(s, { type: "START_GAME", playerId: "host", now: T0 });
+    expect(["Grandpa's hat", "zorp", "flumph"]).toContain(s.currentRound!.word);
+    expect(s.currentRound!.category).toBe("house");
+    expect(JSON.stringify(viewFor(s, "b"))).not.toContain(s.currentRound!.realDefinition);
+  });
+
+  it("won't start with house words only and no pack", () => {
+    const s = act(room(), { type: "UPDATE_SETTINGS", playerId: "host", settings: { wordSource: "house" } });
+    expect(rejects(s, { type: "START_GAME", playerId: "host", now: T0 })).toMatch(/house words/);
+  });
+});
+
+describe("fair play", () => {
+  it("refuses a fake identical to someone else's", () => {
+    let s = act(started(), { type: "SUBMIT_DEFINITION", playerId: "p1", text: "A small fish.", now: T0 });
+    expect(rejects(s, { type: "SUBMIT_DEFINITION", playerId: "p2", text: "a small  FISH", now: T0 })).toMatch(/already/);
+    // Resubmitting your own is fine.
+    s = act(s, { type: "SUBMIT_DEFINITION", playerId: "p1", text: "A small fish!", now: T0 });
+    expect(s.currentRound!.submissions.p1).toBe("A small fish!");
+  });
+
+  it("knowing the word: one real card, marked as yours, worth the finding points", () => {
+    let s = started();
+    const real = s.currentRound!.realDefinition;
+    for (const p of s.players) {
+      const text = p.id === "p1" ? real.toLowerCase() : `fake by ${p.id}`;
+      s = act(s, { type: "SUBMIT_DEFINITION", playerId: p.id, text, now: T0 });
+    }
+    const round = s.currentRound!;
+    expect(round.knewIt).toEqual(["p1"]);
+    expect(round.definitions).toHaveLength(4);
+    expect(round.definitions.filter((d) => d.text.toLowerCase() === real.toLowerCase())).toHaveLength(1);
+    const realCard = viewFor(s, "p1").round!.definitions.find((d) => d.text === real)!;
+    expect(realCard.isMine).toBe(true);
+    expect(rejects(s, { type: "VOTE", playerId: "p1", definitionId: realId(s), now: T0 })).toMatch(/own/);
+
+    s = act(s, { type: "VOTE", playerId: "p1", definitionId: defBy(s, "p2"), now: T0 });
+    s = act(s, { type: "SKIP_PHASE", playerId: "p0", now: T0 });
+    expect(s.currentRound!.results!.p1).toMatchObject({ knewIt: true, foundReal: true, delta: 2 });
+    expect(s.currentRound!.results!.p2.fooled).toBe(1);
+  });
+});
+
+describe("scoring options", () => {
+  it("the best-bluff bonus goes to everyone tied for most votes", () => {
+    let s = act(newGame(4), { type: "UPDATE_SETTINGS", playerId: "p0", settings: SCORING_PRESETS.bluffer });
+    s = allSubmit(act(s, { type: "START_GAME", playerId: "p0", now: T0 }));
+    s = act(s, { type: "VOTE", playerId: "p0", definitionId: defBy(s, "p1"), now: T0 });
+    s = act(s, { type: "VOTE", playerId: "p1", definitionId: defBy(s, "p2"), now: T0 });
+    s = act(s, { type: "VOTE", playerId: "p2", definitionId: realId(s), now: T0 });
+    s = act(s, { type: "VOTE", playerId: "p3", definitionId: realId(s), now: T0 });
+    const r = s.currentRound!.results!;
+    // Bluffer's game: 1 for finding, 2 per player fooled, +2 best bluff.
+    expect(r.p1).toMatchObject({ fooled: 1, bestBluff: true, delta: 4 });
+    expect(r.p2).toMatchObject({ fooled: 1, bestBluff: true, delta: 5 });
+    expect(r.p3).toMatchObject({ bestBluff: false, delta: 1 });
+  });
+
+  it("no bonus when nobody was fooled", () => {
+    let s = act(newGame(3), { type: "UPDATE_SETTINGS", playerId: "p0", settings: { bestBluffBonus: 3 } });
+    s = allSubmit(act(s, { type: "START_GAME", playerId: "p0", now: T0 }));
+    for (const id of ["p0", "p1", "p2"]) s = act(s, { type: "VOTE", playerId: id, definitionId: realId(s), now: T0 });
+    expect(Object.values(s.currentRound!.results!).some((r) => r.bestBluff)).toBe(false);
+  });
+});
+
+describe("protocol", () => {
+  it("lets clients send every player action, and nothing the server owns", async () => {
+    const { CLIENT_ACTION_TYPES } = await import("./protocol");
+    const serverOnly = ["JOIN", "TICK", "SET_CONNECTED"];
+    // Every action type in the reducer, from its switch statement.
+    const src = (await import("node:fs")).readFileSync(new URL("./engine.ts", import.meta.url), "utf8");
+    const all = [...src.matchAll(/case "([A-Z_]+)":/g)].map((m) => m[1]);
+    expect([...CLIENT_ACTION_TYPES].sort()).toEqual(all.filter((t) => !serverOnly.includes(t)).sort());
   });
 });

@@ -31,7 +31,7 @@ export function Reveal({
       <ul className="flex flex-col gap-2" aria-live="polite">
         {order.map((d, i) =>
           i < shown ? (
-            <RevealedCard key={d.id} d={d} nameOf={nameOf} />
+            <RevealedCard key={d.id} d={d} nameOf={nameOf} view={view} />
           ) : (
             <li
               key={d.id}
@@ -54,9 +54,10 @@ export function Reveal({
         <>
           {mine && (
             <p className="animate-rise rounded-xl bg-accent-soft px-4 py-3 text-center font-semibold text-accent">
-              {mine.foundReal ? "You found it! " : "You didn't find it. "}
+              {mine.knewIt ? "You knew it! " : mine.foundReal ? "You found it! " : "You didn't find it. "}
               {mine.fooled > 0 && `You fooled ${mine.fooled === 1 ? "1 player" : `${mine.fooled} players`}. `}
-              {mine.delta > 0 ? `+${mine.delta} points` : "No points this round."}
+              {mine.bestBluff && view.settings.bestBluffBonus > 0 && "Best bluff! "}
+              {mine.delta > 0 ? `+${mine.delta} point${mine.delta === 1 ? "" : "s"}` : "No points this round."}
             </p>
           )}
           <Standings view={view} animate />
@@ -76,9 +77,12 @@ export function Reveal({
   );
 }
 
-function RevealedCard({ d, nameOf }: { d: DefinitionView; nameOf: (id: string) => string }) {
+function RevealedCard({ d, nameOf, view }: { d: DefinitionView; nameOf: (id: string) => string; view: PlayerView }) {
   const real = d.authorId === REAL;
   const votes = d.votes ?? [];
+  const results = view.round?.results ?? {};
+  const knewIt = real ? Object.keys(results).filter((id) => results[id].knewIt) : [];
+  const bestBluff = !real && view.settings.bestBluffBonus > 0 && results[d.authorId!]?.bestBluff;
   return (
     <li
       className={`animate-flip rounded-xl border p-4 ${real ? "border-real bg-real-soft ring-2 ring-real/50" : "border-line bg-card"}`}
@@ -88,8 +92,18 @@ function RevealedCard({ d, nameOf }: { d: DefinitionView; nameOf: (id: string) =
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         {!real && <span className="font-semibold text-accent">{d.isMine ? "Your fake" : `${nameOf(d.authorId!)}'s fake`}</span>}
         {!real && <span className="text-muted">·</span>}
+        {bestBluff && (
+          <span className="animate-pop rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+            Best bluff +{view.settings.bestBluffBonus}
+          </span>
+        )}
+        {knewIt.length > 0 && (
+          <span className="text-muted">
+            Written word for word by <span className="font-semibold text-real">{knewIt.map(nameOf).join(", ")}</span>.
+          </span>
+        )}
         {votes.length === 0 ? (
-          <span className="text-muted">{real ? "Nobody found it!" : "fooled nobody"}</span>
+          <span className="text-muted">{real ? (knewIt.length ? "" : "Nobody found it!") : "fooled nobody"}</span>
         ) : (
           <>
             <span className="text-muted">{real ? "Found by" : "Fooled"}</span>
@@ -132,7 +146,8 @@ export function Standings({ view, animate = false }: { view: PlayerView; animate
             from={before(p.id, p.score)}
             to={p.score}
             delta={results?.[p.id]?.delta ?? 0}
-            moved={results ? place(before(p.id, p.score), oldScores) - place(p.score, newScores) : 0}
+            // From round 2: after round 1, moving off a 0-0-0 tie isn't news.
+            moved={results && view.roundNumber > 1 ? place(before(p.id, p.score), oldScores) - place(p.score, newScores) : 0}
           />
         ))}
       </tbody>

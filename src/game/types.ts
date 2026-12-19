@@ -1,4 +1,9 @@
+/** Categories of the built-in words, which the host can filter by. */
 export type Category = "people" | "things" | "ideas" | "actions" | "descriptions";
+export const BUILT_IN_CATEGORIES: Category[] = ["people", "things", "ideas", "actions", "descriptions"];
+
+/** "house": a word from the host's own pack. */
+export type WordCategory = Category | "house";
 
 /** Part of speech, used to pick plausible decoys for bots. */
 export type WordKind = "person" | "thing" | "abstract" | "verb" | "adjective" | "adverb";
@@ -7,9 +12,20 @@ export interface WordEntry {
   id: string;
   word: string;
   definition: string;
-  kind: WordKind;
-  category: Category;
+  /** Unknown for house words. */
+  kind: WordKind | null;
+  category: WordCategory;
 }
+
+/** The host's own words. Only the person who wrote the pack ever sees its definitions. */
+export interface WordPack {
+  authorId: string;
+  /** As pasted, so the author can edit it later. */
+  text: string;
+  words: WordEntry[];
+}
+
+export type WordSource = "builtin" | "mixed" | "house";
 
 export interface Player {
   id: string;
@@ -39,12 +55,16 @@ export interface RoundResult {
   foundReal: boolean;
   /** Number of other players who voted for this player's definition. */
   fooled: number;
+  /** Fooled the most players this round (only scored when the bonus is on). */
+  bestBluff: boolean;
+  /** Wrote the real definition word for word. */
+  knewIt: boolean;
 }
 
 export interface Round {
   wordId: string;
   word: string;
-  category: Category;
+  category: WordCategory;
   realDefinition: string;
   phase: RoundPhase;
   /** Epoch ms when the current phase ends on its own. Null in "reveal". */
@@ -55,6 +75,8 @@ export interface Round {
   definitions: Definition[];
   /** Private until reveal: playerId -> definitionId. */
   votes: Record<string, string>;
+  /** Players whose submission matched the real definition. It's shown once, as the real one. */
+  knewIt: string[];
   /** Filled at reveal. */
   results: Record<string, RoundResult> | null;
 }
@@ -69,6 +91,9 @@ export interface Settings {
   categories: Category[];
   pointsForFindingReal: number;
   pointsPerVoteReceived: number;
+  /** Extra points for whoever fooled the most players in a round (0 = off). */
+  bestBluffBonus: number;
+  wordSource: WordSource;
 }
 
 export interface LogEntry {
@@ -88,6 +113,7 @@ export interface GameState {
   roundNumber: number;
   settings: Settings;
   usedWordIds: string[];
+  wordPack: WordPack | null;
   log: LogEntry[];
   /** Seeded RNG state: the game is deterministic given its seed and actions. */
   rngState: number;
@@ -100,6 +126,8 @@ export type GameAction =
   | { type: "LEAVE"; playerId: string; now: number }
   /** Host, lobby only. Values are clamped to sensible ranges. */
   | { type: "UPDATE_SETTINGS"; playerId: string; settings: Partial<Settings> }
+  /** Host, lobby only: load house words from "word: definition" lines. Empty text removes the pack. */
+  | { type: "SET_WORD_PACK"; playerId: string; text: string }
   /** Host, lobby only: add a simulated player. */
   | { type: "ADD_BOT"; playerId: string }
   /** Host, lobby only: remove a player or bot. */

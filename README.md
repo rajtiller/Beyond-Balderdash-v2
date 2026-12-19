@@ -2,7 +2,7 @@
 
 A real-time multiplayer web version of Beyond Balderdash: everyone sees an obscure word, privately writes a fake definition, then votes on which definition is real. No talking, no texting: submissions and votes happen privately in the app.
 
-**Status: Phase 3.** Online rooms work: create a room, share the 4-letter code or link, and play from any phone or laptop. You can also practice alone against bots. Rounds have an intro card, voting cards deal in, the reveal turns cards over one by one, scores count up, and there are sound effects (with a mute button).
+**Status: Phase 4.** 258 built-in words, house word packs, and scoring options. Online rooms work: create a room, share the 4-letter code or link, and play from any phone or laptop. You can also practice alone against bots. Rounds have an intro card, voting cards deal in, the reveal turns cards over one by one, scores count up, and there are sound effects (with a mute button).
 
 ## Run it locally
 
@@ -47,7 +47,26 @@ npm test
 3. **Voting.** As soon as everyone has submitted, or the timer runs out, all definitions plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes.
 4. **Reveal.** Cards turn over one at a time: the fakes first, from the fewest votes to the most, showing who wrote each and who it fooled. The real definition comes last. Scores stay hidden (in the player list and the game log) until it's revealed, then count up, with ▲/▼ for players who moved.
 
-**Scoring:** +2 for voting for the real definition, +1 for each other player who votes for your fake.
+**Scoring:** the host picks a preset or sets each value:
+
+| Preset | Finding the real one | Per player your fake fools | Best bluff of the round |
+| --- | --- | --- | --- |
+| Classic (default) | +2 | +1 | – |
+| Bluffer's game | +1 | +2 | +2 |
+| Sleuth's game | +3 | +1 | – |
+
+"Best bluff" goes to everyone tied for fooling the most players, if anyone was fooled.
+
+**Fair play:**
+
+- A fake identical to another player's is refused (case and punctuation don't count): two matching cards would give themselves away.
+- If you write the real definition word for word, it's shown only once, as the real one, and you get the points for finding it. You can't also vote for it.
+
+## Words
+
+- **Built-in:** 258 obscure words in 5 categories (people, things, ideas & acts, actions, descriptions), in `src/game/wordlist.ts`. A test keeps them tidy: no duplicates, definitions under 160 characters (so they pass as player-written), and no definition that repeats its own word.
+- **House words:** in the lobby the host pastes one word per line with its real definition, for example `zorp: The noise our dishwasher makes when it's done.` (`:`, ` - `, ` — `, `=` or a tab all work; lines starting with `#` are ignored). Up to 300 words. Bad lines are reported by number before anything loads. Then pick built-in words, built-in plus house words, or house words only.
+- **Privacy:** only the host who wrote the pack ever receives its definitions. Other players get the word count, and the answer only at each reveal.
 
 The host can end writing or voting early and moves the game on after each reveal. After the last round there's a podium and a rematch button.
 
@@ -63,7 +82,9 @@ src/game/         Pure, framework-free game logic, shared by server and browser
   view.ts         viewFor(state, playerId): the redacted view one player may see
   protocol.ts     Messages between browser and server; player ids
   bots.ts         Simulated players and their scheduler. They only see their own view
-  words.ts        Starter word list (47 words, 5 categories) + decoys for bots
+  wordlist.ts     The built-in words
+  words.ts        Categories, the room's word pool, and decoys for bots
+  packs.ts        House word pack parsing
   rng.ts          Seeded RNG: a game replays identically from its seed + actions
   engine.test.ts  Rules and room tests (vitest)
 src/app/          Pages: home (create/join), /room/[code], /practice
@@ -82,5 +103,6 @@ Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, PartyKit, Vitest. shadcn
 
 ## Roadmap
 
-- **Phase 4 – Content:** 200–500 words, custom word packs, alternate scoring (e.g. a bonus for writing a definition close to the real one).
+- More words: the list can grow to 500; packs could be saved and shared between rooms.
+- "Close enough" judging: let the host award points for a definition that's near the real one, not just identical.
 - Room cleanup: rooms are kept in PartyKit storage indefinitely; expire idle ones.

@@ -13,9 +13,12 @@ import {
   type Round,
   type RoundResult,
   type Settings,
+  BUILT_IN_CATEGORIES,
 } from "./types";
-import { CATEGORY_LABELS } from "./words";
-import { WORDS } from "./words";
+import { normalizeDefinition, parsePack } from "./packs";
+import { wordPool } from "./words";
+
+export { wordPool };
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
@@ -30,7 +33,16 @@ export const DEFAULT_SETTINGS: Settings = {
   categories: [],
   pointsForFindingReal: 2,
   pointsPerVoteReceived: 1,
+  bestBluffBonus: 0,
+  wordSource: "builtin",
 };
+
+/** Named scoring setups the host can pick from. */
+export const SCORING_PRESETS = {
+  classic: { label: "Classic", pointsForFindingReal: 2, pointsPerVoteReceived: 1, bestBluffBonus: 0 },
+  bluffer: { label: "Bluffer's game", pointsForFindingReal: 1, pointsPerVoteReceived: 2, bestBluffBonus: 2 },
+  sleuth: { label: "Sleuth's game", pointsForFindingReal: 3, pointsPerVoteReceived: 1, bestBluffBonus: 0 },
+} as const;
 
 export interface NewPlayer {
   id: string;
@@ -60,6 +72,7 @@ export function createGame(opts: {
     roundNumber: 0,
     settings: { ...DEFAULT_SETTINGS, ...opts.settings },
     usedWordIds: [],
+    wordPack: null,
     log: [],
     rngState: opts.seed | 0,
   };
@@ -76,6 +89,8 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       return updateSettings(state, action.playerId, action.settings);
     case "ADD_BOT":
       return addBot(state, action.playerId);
+    case "SET_WORD_PACK":
+      return setWordPack(state, action.playerId, action.text);
     case "REMOVE_PLAYER":
       return removePlayer(state, action.playerId, action.targetId);
     case "START_GAME":
@@ -167,12 +182,37 @@ function updateSettings(state: GameState, hostId: string, patch: Partial<Setting
     totalRounds: clampInt(s.totalRounds, 1, 20),
     definitionTimer: clampInt(s.definitionTimer, 10, 300),
     votingTimer: clampInt(s.votingTimer, 10, 180),
-    categories: [...new Set(s.categories)].filter((c) => c in CATEGORY_LABELS),
+    categories: [...new Set(s.categories)].filter((c) => BUILT_IN_CATEGORIES.includes(c)),
     pointsForFindingReal: clampInt(s.pointsForFindingReal, 0, 10),
     pointsPerVoteReceived: clampInt(s.pointsPerVoteReceived, 0, 10),
+    bestBluffBonus: clampInt(s.bestBluffBonus, 0, 10),
+    wordSource: (["builtin", "mixed", "house"] as const).includes(s.wordSource) ? s.wordSource : "builtin",
   };
   return ok({ ...state, settings });
 }
+
+function setWordPack(state: GameState, hostId: string, text: string): ActionResult {
+  if (hostId !== state.hostId) return fail("Only the host can load words.");
+  if (state.phase !== "lobby") return fail("Words can only be changed in the lobby.");
+  if (typeof text !== "string") return fail("That isn't a word pack.");
+  if (!text.trim()) {
+    const settings = state.settings.wordSource === "builtin" ? state.settings : { ...state.settings, wordSource: "builtin" as const };
+    return ok(state.wordPack ? addLog({ ...state, wordPack: null, settings }, "The house words were removed.") : state);
+  }
+  const { words, errors } = parsePack(text);
+  if (errors.length) return fail(errors.slice(0, 3).join(" ") + (errors.length > 3 ? ` (and ${errors.length - 3} more)` : ""));
+  if (words.length === 0) return fail("Add at least one word, as “word: definition”.");
+  const host = findPlayer(state, hostId)!;
+  // Loading a pack switches the room to use it, mixed in with the built-in words.
+  const settings = state.settings.wordSource === "builtin" ? { ...state.settings, wordSource: "mixed" as const } : state.settings;
+  return ok(
+    addLog(
+      { ...state, settings, wordPack: { authorId: hostId, text, words } },
+      `${host.name} loaded ${words.length} house word${words.length === 1 ? "" : "s"}.`,
+    ),
+  );
+}
+
 
 /** Removes a player entirely (lobby only) and hands on the host role if needed. */
 function dropPlayer(state: GameState, playerId: string, verb: string): GameState {
@@ -214,6 +254,9 @@ function startGame(state: GameState, playerId: string, now: number): ActionResul
   const count = state.players.filter((p) => p.isConnected).length;
   if (count < MIN_PLAYERS) return fail(`At least ${MIN_PLAYERS} players are needed.`);
   if (count > MAX_PLAYERS) return fail(`At most ${MAX_PLAYERS} players can play.`);
+  if (wordPool(state).length === 0) {
+    return fail(state.settings.wordSource === "house" ? "Load some house words first, or include the built-in words." : "No words match those categories.");
+  }
   const started: GameState = { ...state, phase: "playing", roundNumber: 0 };
   return ok(beginRound(addLog(started, "The game has started."), now));
 }
@@ -226,6 +269,11 @@ function submitDefinition(state: GameState, playerId: string, text: string, now:
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) return fail("Write a definition first.");
   if (clean.length > MAX_DEFINITION_LENGTH) return fail(`Keep it under ${MAX_DEFINITION_LENGTH} characters.`);
+  // Two identical cards would give themselves away as fakes.
+  const key = normalizeDefinition(clean);
+  if (Object.entries(round.submissions).some(([id, t]) => id !== playerId && normalizeDefinition(t) === key)) {
+    return fail("Someone already wrote exactly that. Try something different!");
+  }
   const firstTime = !(playerId in round.submissions);
   let next = withRound(state, { ...round, submissions: { ...round.submissions, [playerId]: clean } });
   if (firstTime) next = addLog(next, `${player.name} submitted a definition.`);
@@ -239,7 +287,9 @@ function vote(state: GameState, playerId: string, definitionId: string, now: num
   if (!player) return fail("Unknown player.");
   const def = round.definitions.find((d) => d.id === definitionId);
   if (!def) return fail("That definition doesn't exist.");
-  if (def.authorId === playerId) return fail("You can't vote for your own definition.");
+  if (def.authorId === playerId || (def.authorId === REAL && round.knewIt.includes(playerId))) {
+    return fail("You can't vote for your own definition.");
+  }
   const firstTime = !(playerId in round.votes);
   let next = withRound(state, { ...round, votes: { ...round.votes, [playerId]: definitionId } });
   if (firstTime) next = addLog(next, `${player.name} voted.`);
@@ -310,7 +360,8 @@ function setConnected(state: GameState, playerId: string, isConnected: boolean, 
 // Round flow
 
 function beginRound(state: GameState, now: number): GameState {
-  const pool = WORDS.filter((w) => state.settings.categories.length === 0 || state.settings.categories.includes(w.category));
+  const pool = wordPool(state);
+  if (pool.length === 0) return state; // startGame checks this; settings can't change mid-game
   let unused = pool.filter((w) => !state.usedWordIds.includes(w.id));
   let used = state.usedWordIds;
   if (unused.length === 0) {
@@ -330,6 +381,7 @@ function beginRound(state: GameState, now: number): GameState {
     submissions: {},
     definitions: [],
     votes: {},
+    knewIt: [],
     results: null,
   };
   const roundNumber = state.roundNumber + 1;
@@ -355,22 +407,27 @@ function endPhase(state: GameState, now: number): GameState {
 
 function openVoting(state: GameState, now: number): GameState {
   const round = state.currentRound!;
+  // Someone who wrote the real definition word for word isn't shown twice: that would give it away.
+  const real = normalizeDefinition(round.realDefinition);
+  const knewIt = Object.keys(round.submissions).filter((id) => normalizeDefinition(round.submissions[id]) === real);
   const entries: Omit<Definition, "id">[] = [
     { text: round.realDefinition, authorId: REAL, votes: [] },
-    ...Object.entries(round.submissions).map(([authorId, text]) => ({ text, authorId, votes: [] })),
+    ...Object.entries(round.submissions)
+      .filter(([authorId]) => !knewIt.includes(authorId))
+      .map(([authorId, text]) => ({ text, authorId, votes: [] })),
   ];
   const [shuffled, rngState] = shuffle(entries, state.rngState);
   const definitions = shuffled.map((d, i) => ({ ...d, id: `d${i + 1}` }));
   const next = withRound(
     { ...state, rngState },
-    { ...round, phase: "voting", phaseEndsAt: now + state.settings.votingTimer * 1000, definitions },
+    { ...round, phase: "voting", phaseEndsAt: now + state.settings.votingTimer * 1000, definitions, knewIt },
   );
   return addLog(next, `Voting is open: ${definitions.length} definitions.`);
 }
 
 function revealRound(state: GameState): GameState {
   const round = state.currentRound!;
-  const { pointsForFindingReal, pointsPerVoteReceived } = state.settings;
+  const { pointsForFindingReal, pointsPerVoteReceived, bestBluffBonus } = state.settings;
 
   const definitions = round.definitions.map((d) => ({
     ...d,
@@ -380,16 +437,32 @@ function revealRound(state: GameState): GameState {
   }));
 
   const results: Record<string, RoundResult> = {};
-  for (const p of state.players) results[p.id] = { delta: 0, foundReal: false, fooled: 0 };
+  for (const p of state.players) results[p.id] = { delta: 0, foundReal: false, fooled: 0, bestBluff: false, knewIt: false };
+  // Knowing the word counts as finding it.
+  for (const id of round.knewIt) {
+    if (!results[id]) continue;
+    results[id].knewIt = results[id].foundReal = true;
+    results[id].delta += pointsForFindingReal;
+  }
   for (const d of definitions) {
     for (const voterId of d.votes) {
+      if (!results[voterId]) continue;
       if (d.authorId === REAL) {
+        if (results[voterId].foundReal) continue;
         results[voterId].foundReal = true;
         results[voterId].delta += pointsForFindingReal;
       } else if (d.authorId !== voterId && results[d.authorId]) {
         results[d.authorId].fooled += 1;
         results[d.authorId].delta += pointsPerVoteReceived;
       }
+    }
+  }
+  const mostFooled = Math.max(0, ...Object.values(results).map((r) => r.fooled));
+  if (mostFooled > 0) {
+    for (const r of Object.values(results)) {
+      if (r.fooled !== mostFooled) continue;
+      r.bestBluff = true;
+      r.delta += bestBluffBonus;
     }
   }
 

@@ -133,7 +133,7 @@ export default function Home() {
           <li>Everyone sees an obscure word and privately writes a convincing fake definition.</li>
           <li>All definitions, plus the real one, are shuffled and shown anonymously.</li>
           <li>Vote for the one you think is real. You can&apos;t vote for your own.</li>
-          <li>+2 for finding the real definition, +1 for every player your fake fools.</li>
+          <li>Classic scoring: +2 for finding the real definition, +1 for every player your fake fools. The host can change it, or add house words of your own.</li>
         </ol>
       </section>
     </main>

@@ -1,4 +1,5 @@
-import type { Category, GameState, LogEntry, Player, RoundPhase, RoundResult, Settings } from "./types";
+import type { GameState, LogEntry, Player, RoundPhase, RoundResult, Settings, WordCategory } from "./types";
+import { wordPool } from "./words";
 import { REAL } from "./types";
 
 /**
@@ -19,11 +20,15 @@ export interface PlayerView {
   settings: Settings;
   round: RoundView | null;
   log: LogEntry[];
+  /** The house words. Only their author gets the text (which includes the definitions). */
+  wordPack: { authorId: string; wordCount: number; text: string | null } | null;
+  /** How many words this room can draw from right now. */
+  poolSize: number;
 }
 
 export interface RoundView {
   word: string;
-  category: Category;
+  category: WordCategory;
   phase: RoundPhase;
   phaseEndsAt: number | null;
   /** The viewer's own submission, if any. */
@@ -65,6 +70,14 @@ export function viewFor(state: GameState, viewerId: string): PlayerView {
     roundNumber: state.roundNumber,
     settings: state.settings,
     log: state.log,
+    wordPack: state.wordPack
+      ? {
+          authorId: state.wordPack.authorId,
+          wordCount: state.wordPack.words.length,
+          text: state.wordPack.authorId === viewerId ? state.wordPack.text : null,
+        }
+      : null,
+    poolSize: wordPool(state).length,
     round: round
       ? {
           word: round.word,
@@ -75,7 +88,8 @@ export function viewFor(state: GameState, viewerId: string): PlayerView {
           definitions: round.definitions.map((d) => ({
             id: d.id,
             text: d.text,
-            isMine: d.authorId === viewerId,
+            // Writing the real definition word for word makes it "yours".
+            isMine: d.authorId === viewerId || (d.authorId === REAL && round.knewIt.includes(viewerId)),
             authorId: revealed ? d.authorId : null,
             votes: revealed ? d.votes : null,
           })),

@@ -1,4 +1,5 @@
-import type { Category, WordEntry, WordKind } from "./types";
+import type { Category, Settings, WordCategory, WordEntry, WordKind } from "./types";
+import { BUILT_IN_WORDS } from "./wordlist";
 
 const CATEGORY_FOR_KIND: Record<WordKind, Category> = {
   person: "people",
@@ -9,7 +10,8 @@ const CATEGORY_FOR_KIND: Record<WordKind, Category> = {
   adverb: "descriptions",
 };
 
-export const CATEGORY_LABELS: Record<Category, string> = {
+export const CATEGORY_LABELS: Record<WordCategory, string> = {
+  house: "House words",
   people: "People",
   things: "Things",
   ideas: "Ideas & acts",
@@ -17,55 +19,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   descriptions: "Descriptions",
 };
 
-const RAW: [string, WordKind, string][] = [
-  ["snollygoster", "person", "A shrewd, unprincipled person, especially a politician."],
-  ["borborygmus", "abstract", "A rumbling or gurgling noise made by gas moving in the intestines."],
-  ["absquatulate", "verb", "To leave abruptly; to abscond."],
-  ["widdershins", "adverb", "In a direction contrary to the sun's course; counterclockwise."],
-  ["cattywampus", "adjective", "Askew, crooked, or in disarray."],
-  ["crapulence", "abstract", "Sickness caused by excessive eating or drinking."],
-  ["ultracrepidarian", "person", "A person who gives opinions on matters beyond their knowledge."],
-  ["gongoozler", "person", "A person who enjoys watching activity on canals."],
-  ["kakistocracy", "abstract", "Government by the least suitable or competent citizens."],
-  ["bumbershoot", "thing", "An umbrella."],
-  ["collywobbles", "abstract", "Stomach pain or queasiness, often from nervousness."],
-  ["flibbertigibbet", "person", "A frivolous, flighty, or excessively talkative person."],
-  ["pettifogger", "person", "An inferior lawyer who handles petty cases or uses dubious practices."],
-  ["zugzwang", "abstract", "In chess, a position where any move a player makes will weaken it."],
-  ["quockerwodger", "thing", "A wooden puppet worked by strings; figuratively, a politician controlled by others."],
-  ["mumpsimus", "person", "A person who obstinately clings to a custom or belief even after it is shown to be wrong."],
-  ["sesquipedalian", "adjective", "Given to using long words."],
-  ["bibliopole", "person", "A person who buys and sells books, especially rare ones."],
-  ["jentacular", "adjective", "Relating to breakfast."],
-  ["cacography", "abstract", "Bad handwriting or poor spelling."],
-  ["apricity", "abstract", "The warmth of the sun in winter."],
-  ["groak", "verb", "To watch people silently while they eat, hoping to be invited to join."],
-  ["snickersnee", "thing", "A large knife, or a fight with knives."],
-  ["erinaceous", "adjective", "Of, like, or relating to a hedgehog."],
-  ["pandiculation", "abstract", "The act of stretching and yawning at the same time."],
-  ["hobbledehoy", "person", "A clumsy or awkward youth."],
-  ["nudiustertian", "adjective", "Relating to the day before yesterday."],
-  ["brabble", "verb", "To quarrel noisily about trivial matters."],
-  ["crwth", "thing", "An ancient Celtic stringed instrument played with a bow."],
-  ["fard", "verb", "To paint the face with cosmetics."],
-  ["psithurism", "abstract", "The rustling sound of wind in the trees."],
-  ["sialoquent", "adjective", "Spraying saliva while speaking."],
-  ["taradiddle", "abstract", "A petty lie, or pretentious nonsense."],
-  ["yarborough", "thing", "A hand in bridge or whist containing no card higher than a nine."],
-  ["ninnyhammer", "person", "A fool or simpleton."],
-  ["oxter", "thing", "The armpit."],
-  ["quidnunc", "person", "An inquisitive and gossipy person."],
-  ["hornswoggle", "verb", "To get the better of someone by cheating or deception."],
-  ["bindlestiff", "person", "A hobo, especially one who carries a bedroll."],
-  ["gardyloo", "abstract", "A warning cry once used in Edinburgh before throwing slops from a window."],
-  ["pogonotrophy", "abstract", "The growing of a beard."],
-  ["vexillology", "abstract", "The study of flags."],
-  ["sternutation", "abstract", "The act of sneezing."],
-  ["tatterdemalion", "person", "A person dressed in ragged clothing."],
-  ["bloviate", "verb", "To talk at length in a pompous, empty way."],
-  ["limerence", "abstract", "The state of being infatuated with another person."],
-  ["mondegreen", "thing", "A misheard word or phrase, especially in a song lyric."],
-];
+const RAW = BUILT_IN_WORDS;
 
 export const WORDS: WordEntry[] = RAW.map(([word, kind, definition]) => ({
   id: word,
@@ -139,3 +93,11 @@ export const DECOYS: Record<WordKind, string[]> = {
     "In the manner of a startled goose.",
   ],
 };
+
+/** Every word this room can draw from, given its settings and pack. */
+export function wordPool(state: { settings: Settings; wordPack: { words: WordEntry[] } | null }): WordEntry[] {
+  const { wordSource, categories } = state.settings;
+  const builtIn = wordSource === "house" ? [] : WORDS.filter((w) => categories.length === 0 || categories.includes(w.category as Category));
+  const house = wordSource === "builtin" ? [] : (state.wordPack?.words ?? []);
+  return [...builtIn, ...house];
+}

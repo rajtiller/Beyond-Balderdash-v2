@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PlayerView } from "@/game/view";
 import { CATEGORY_LABELS } from "@/game/words";
 import { GameOver } from "./GameOver";
@@ -42,6 +42,13 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
   useGameSounds(view, now, reveal);
 
   const phase = view.phase === "playing" ? view.round?.phase : view.phase;
+  const stage = `${view.roundNumber}:${phase}`;
+
+  // An error belongs to the stage it happened in; don't carry it into the next one.
+  const [shownError, setShownError] = useState<{ message: string; stage: string } | null>(null);
+  // Only when a new error arrives; the stage is read at that moment.
+  useEffect(() => setShownError(error ? { message: error, stage } : null), [error]);
+  const errorText = shownError && shownError.stage === stage ? shownError.message : null;
   // The writing deadline includes a short intro; while it lasts, show the round card.
   const introEndsAt =
     view.round?.phase === "writing" && view.round.phaseEndsAt ? view.round.phaseEndsAt - view.settings.definitionTimer * 1000 : 0;
@@ -57,7 +64,7 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
         )}
         <PlayerStrip view={view} holdScores={revealing} />
         {/* Keyed by stage so each one animates in. */}
-        <div key={`${view.roundNumber}:${phase}`} className="animate-rise">
+        <div key={stage} className="animate-rise">
           {phase === "lobby" && <Lobby view={view} dispatch={dispatch} inviteUrl={inviteUrl} onRename={onRename} />}
           {phase === "writing" && (
             // Also keyed by viewer so the draft resets when switching "view as".
@@ -72,9 +79,9 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
         <Log view={view} hideReveal={revealing} />
       </aside>
       {now < introEndsAt && <RoundIntro view={view} />}
-      {error && (
+      {errorText && (
         <div role="alert" className="fixed inset-x-4 bottom-4 z-30 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-sm text-white shadow-lg">
-          {error}
+          {errorText}
         </div>
       )}
     </div>
