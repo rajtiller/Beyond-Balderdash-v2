@@ -2,7 +2,7 @@
 
 import { SCORING_PRESETS } from "@/game/engine";
 import { BUILT_IN_CATEGORIES, type Category, type Settings } from "@/game/types";
-import { CATEGORY_LABELS } from "@/game/words";
+import { CATEGORY_INFO } from "@/game/words";
 
 const ROUND_OPTIONS = [3, 5, 7, 10, 15];
 const WRITE_OPTIONS = [30, 45, 60, 90, 120, 180];
@@ -21,7 +21,7 @@ function presetOf(s: Settings): PresetKey | "custom" {
 
 /** One line describing the scoring, e.g. for the rules. */
 export function scoringSummary(s: Settings): string {
-  const parts = [`+${s.pointsForFindingReal} for finding the real definition`, `+${s.pointsPerVoteReceived} for each player your fake fools`];
+  const parts = [`+${s.pointsForFindingReal} for finding the real answer`, `+${s.pointsPerVoteReceived} for each player your fake fools`];
   if (s.bestBluffBonus) parts.push(`+${s.bestBluffBonus} for the round's best bluff`);
   return parts.join(", ") + ".";
 }
@@ -49,12 +49,9 @@ export function SettingsForm({
         <Choice label="Voting" unit="s" value={settings.votingTimer} options={VOTE_OPTIONS} onChange={(v) => onChange({ votingTimer: v })} />
       </div>
       <Scoring settings={settings} onChange={onChange} />
-      <div className={`flex flex-col gap-1.5 text-sm font-medium ${settings.wordSource === "house" ? "opacity-50" : ""}`}>
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
         <span>
-          Categories{" "}
-          <span className="font-normal text-muted">
-            {settings.wordSource === "house" ? "(built-in words are off)" : "of built-in words (none selected means all)"}
-          </span>
+          Categories <span className="font-normal text-muted">(none selected means all)</span>
         </span>
         <div className="flex flex-wrap gap-2">
           {BUILT_IN_CATEGORIES.map((c) => {
@@ -69,7 +66,7 @@ export function SettingsForm({
                   on ? "border-accent bg-accent text-white" : "border-line text-muted"
                 }`}
               >
-                {CATEGORY_LABELS[c]}
+                {CATEGORY_INFO[c].label}
               </button>
             );
           })}

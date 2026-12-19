@@ -2,7 +2,8 @@
 
 import { REAL } from "@/game/types";
 import type { DefinitionView, PlayerView } from "@/game/view";
-import { useCountUp, type Dispatch } from "./shared";
+import { CATEGORY_INFO } from "@/game/words";
+import { promptSize, useCountUp, type Dispatch } from "./shared";
 import type { RevealSequence } from "./useRevealSequence";
 
 export function Reveal({
@@ -25,7 +26,7 @@ export function Reveal({
     <section className="flex flex-col gap-4">
       <div className="rounded-2xl border border-line bg-card p-4 text-center">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted">Who wrote what?</p>
-        <h2 className="font-display text-3xl font-bold">{round.word}</h2>
+        <h2 className={`font-display font-bold ${promptSize(round.word, "text-3xl")}`}>{round.word}</h2>
       </div>
 
       <ul className="flex flex-col gap-2" aria-live="polite">
@@ -87,7 +88,9 @@ function RevealedCard({ d, nameOf, view }: { d: DefinitionView; nameOf: (id: str
     <li
       className={`animate-flip rounded-xl border p-4 ${real ? "border-real bg-real-soft ring-2 ring-real/50" : "border-line bg-card"}`}
     >
-      {real && <p className="mb-1 text-xs font-bold uppercase tracking-widest text-real">The real definition</p>}
+      {real && (
+        <p className="mb-1 text-xs font-bold uppercase tracking-widest text-real">The real {CATEGORY_INFO[view.round!.type].answer}</p>
+      )}
       <p className={real ? "font-display text-xl" : "text-lg"}>{d.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         {!real && <span className="font-semibold text-accent">{d.isMine ? "Your fake" : `${nameOf(d.authorId!)}'s fake`}</span>}

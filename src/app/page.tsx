@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getSavedName, isValidCode, newRoomCode, normalizeCode, roomHttpUrl, saveName } from "@/components/identity";
+import { CODE_LENGTH, getSavedName, isValidCode, newRoomCode, normalizeCode, roomHttpUrl, saveName } from "@/components/identity";
 import type { RoomInfo } from "@/game/protocol";
 
 async function fetchRoom(code: string): Promise<RoomInfo> {
@@ -47,7 +47,7 @@ export default function Home() {
   const join = async (e: React.FormEvent) => {
     e.preventDefault();
     if (needName()) return;
-    if (!isValidCode(code)) return setError("Room codes are 4 letters.");
+    if (!isValidCode(code)) return setError(`Room codes are ${CODE_LENGTH} letters.`);
     setBusy("join");
     setError(null);
     try {
@@ -68,7 +68,7 @@ export default function Home() {
     <main className="mx-auto flex max-w-md flex-col gap-6 px-5 py-10">
       <header className="text-center">
         <h1 className="font-display text-4xl font-bold tracking-tight">Beyond Balderdash</h1>
-        <p className="mt-2 text-muted">Write a fake definition. Find the real one. Fool your friends.</p>
+        <p className="mt-2 text-muted">Make up a convincing answer. Find the real one. Fool your friends.</p>
       </header>
 
       <section className="flex flex-col gap-5 rounded-2xl border border-line bg-card p-5 shadow-sm">
@@ -109,7 +109,7 @@ export default function Home() {
             className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-center font-mono text-lg tracking-[0.4em] outline-accent"
           />
           <button
-            disabled={busy !== null || code.length !== 4}
+            disabled={busy !== null || code.length !== CODE_LENGTH}
             className="rounded-xl border-2 border-accent px-5 font-semibold text-accent disabled:opacity-40"
           >
             {busy === "join" ? "…" : "Join"}
@@ -130,10 +130,13 @@ export default function Home() {
       <section className="text-sm text-muted">
         <h2 className="mb-1 font-semibold text-ink">How to play</h2>
         <ol className="list-decimal space-y-1 pl-5">
-          <li>Everyone sees an obscure word and privately writes a convincing fake definition.</li>
-          <li>All definitions, plus the real one, are shuffled and shown anonymously.</li>
+          <li>
+            Everyone sees something obscure: a word to define, a person to identify, initials to expand, a film to describe, a date
+            to explain, or a real law to finish. Each player privately writes a convincing fake answer.
+          </li>
+          <li>All the answers, plus the real one, are shuffled and shown anonymously.</li>
           <li>Vote for the one you think is real. You can&apos;t vote for your own.</li>
-          <li>Classic scoring: +2 for finding the real definition, +1 for every player your fake fools. The host can change it, or add house words of your own.</li>
+          <li>Classic scoring: +2 for finding the real answer, +1 for every player your fake fools. The host can change it, or add house words of your own.</li>
         </ol>
       </section>
     </main>

@@ -1,19 +1,27 @@
-/** Categories of the built-in words, which the host can filter by. */
-export type Category = "people" | "things" | "ideas" | "actions" | "descriptions";
-export const BUILT_IN_CATEGORIES: Category[] = ["people", "things", "ideas", "actions", "descriptions"];
+/**
+ * What kind of prompt a round is, which sets the question players answer:
+ * a word to define, a person to identify, initials to expand, a film plot,
+ * an event on a date, or the ending of a real law. The host can pick which.
+ */
+export type Category = "words" | "people" | "initials" | "movies" | "dates" | "laws";
+export const BUILT_IN_CATEGORIES: Category[] = ["words", "people", "initials", "movies", "dates", "laws"];
 
-/** "house": a word from the host's own pack. */
+/** Where a prompt came from: the built-in set, or "house" for the host's own pack. */
 export type WordCategory = Category | "house";
 
-/** Part of speech, used to pick plausible decoys for bots. */
+/** Part of speech of a word prompt, used to pick plausible decoys for bots. */
 export type WordKind = "person" | "thing" | "abstract" | "verb" | "adjective" | "adverb";
 
+/** One prompt and its real answer. "word" and "definition" are the prompt and answer for every category. */
 export interface WordEntry {
   id: string;
   word: string;
   definition: string;
-  /** Unknown for house words. */
+  /** Part of speech, for built-in words only. */
   kind: WordKind | null;
+  /** The question this prompt asks. */
+  type: Category;
+  /** Its type for built-in prompts, or "house". */
   category: WordCategory;
 }
 
@@ -64,6 +72,8 @@ export interface RoundResult {
 export interface Round {
   wordId: string;
   word: string;
+  type: Category;
+  kind: WordKind | null;
   category: WordCategory;
   realDefinition: string;
   phase: RoundPhase;
@@ -87,7 +97,7 @@ export interface Settings {
   definitionTimer: number;
   /** Seconds. */
   votingTimer: number;
-  /** Empty means every category. */
+  /** Which prompt types to play. Empty means all of them. */
   categories: Category[];
   pointsForFindingReal: number;
   pointsPerVoteReceived: number;

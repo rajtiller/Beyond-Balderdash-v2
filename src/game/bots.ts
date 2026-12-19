@@ -1,7 +1,8 @@
 import type { GameAction, GameState } from "./types";
 import { viewFor, type PlayerView } from "./view";
 import { nextRandom, seedFromString } from "./rng";
-import { DECOYS, wordById } from "./words";
+import type { Category, WordKind } from "./types";
+import { DECOYS, PROMPT_DECOYS, inventInitials } from "./words";
 
 export const BOT_NAMES = ["Ada", "Basil", "Cleo", "Dmitri", "Esme", "Felix", "Greta"];
 
@@ -22,13 +23,10 @@ export function planBotMove(view: PlayerView, random: () => number, now: number)
   const me = view.viewerId;
 
   if (round.phase === "writing" && round.myDefinition === null) {
-    // House words have no part of speech: draw from every decoy.
-    const kind = wordById(round.word)?.kind;
-    const pool = kind ? DECOYS[kind] : Object.values(DECOYS).flat();
     const offset = Number(me.replace(/\D/g, "")) || 0;
     // Same base for every bot this round, shifted by seat, so decoys rarely repeat.
     const base = Math.abs(seedFromString(round.word));
-    const text = pool[(base + offset) % pool.length];
+    const text = decoyFor(round.type, round.kind, round.word, base + offset);
     return {
       delayMs: 1500 + random() * 6000,
       action: { type: "SUBMIT_DEFINITION", playerId: me, text, now },
@@ -100,4 +98,12 @@ export class BotScheduler {
     this.rngState = next;
     return value;
   };
+}
+
+/** A fake answer that fits the prompt's category (and, for words, its part of speech). */
+function decoyFor(type: Category, kind: WordKind | null, prompt: string, n: number): string {
+  if (type === "initials") return inventInitials(prompt, n);
+  // House words have no part of speech: draw from every word decoy.
+  const pool = type === "words" ? (kind ? DECOYS[kind] : Object.values(DECOYS).flat()) : PROMPT_DECOYS[type];
+  return pool[n % pool.length];
 }

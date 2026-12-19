@@ -8,13 +8,9 @@ import { useLocalGame } from "@/components/useLocalGame";
 import { applyAction, createGame } from "@/game/engine";
 import type { GameAction, GameState } from "@/game/types";
 import { viewFor } from "@/game/view";
+import { newRoomCode } from "@/components/identity";
 
 const HUMAN_ID = "p0";
-
-function newRoomCode() {
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-  return Array.from({ length: 4 }, () => letters[Math.floor(Math.random() * letters.length)]).join("");
-}
 
 function startLocalGame(setup: SetupResult): GameState {
   const game = createGame({

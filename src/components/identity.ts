@@ -23,16 +23,23 @@ export function saveName(name: string) {
 
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: they read like 1 and 0
 
+export const CODE_LENGTH = 3;
+// Three random letters can spell something you'd rather not read out to a room.
+const AVOID = new Set(["ASS", "CUM", "DIE", "DIK", "FAG", "FCK", "FUK", "FUX", "KKK", "KYS", "NAZ", "NGR", "SEX", "SXY", "TIT", "WTF", "XXX"]);
+
 export function newRoomCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  return Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
+    const code = Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
+    if (!AVOID.has(code)) return code;
+  }
 }
 
 export function normalizeCode(input: string): string {
-  return input.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
+  return input.toUpperCase().replace(/[^A-Z]/g, "").slice(0, CODE_LENGTH);
 }
 
-export const isValidCode = (code: string) => /^[A-Z]{4}$/.test(code);
+export const isValidCode = (code: string) => code.length === CODE_LENGTH && /^[A-Z]+$/.test(code);
 
 /** Where the game server (Cloudflare Worker) runs. Set NEXT_PUBLIC_PARTYKIT_HOST in production. */
 export const PARTYKIT_HOST = process.env.NEXT_PUBLIC_PARTYKIT_HOST || "localhost:1999";

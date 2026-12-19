@@ -1,19 +1,21 @@
 "use client";
 
 import type { PlayerView } from "@/game/view";
+import { CATEGORY_INFO } from "@/game/words";
 import { HostSkip, Progress, WordHeader, type Dispatch } from "./shared";
 
 export function Voting({ view, dispatch, now }: { view: PlayerView; dispatch: Dispatch; now: number }) {
   const round = view.round!;
+  const answer = CATEGORY_INFO[round.type].answer;
   return (
     <section className="flex flex-col gap-4">
       <WordHeader view={view} now={now} />
       <p className="text-center text-sm font-medium">
         {view.isSpectator
-          ? "Players are voting for the definition they think is real."
+          ? `Players are voting for the ${answer} they think is real.`
           : round.myVote
             ? "Vote in. You can change it until voting closes."
-            : "Which one is the real definition? Tap to vote. Nobody sees your vote until the reveal."}
+            : `Which one is the real ${answer}? Tap to vote. Nobody sees your vote until the reveal.`}
       </p>
       <ul className="flex flex-col gap-2">
         {round.definitions.map((d, i) => {

@@ -1,4 +1,4 @@
-import type { GameState, LogEntry, Player, RoundPhase, RoundResult, Settings, WordCategory } from "./types";
+import type { Category, GameState, LogEntry, Player, RoundPhase, RoundResult, Settings, WordCategory, WordKind } from "./types";
 import { wordPool } from "./words";
 import { REAL } from "./types";
 
@@ -27,7 +27,10 @@ export interface PlayerView {
 }
 
 export interface RoundView {
+  /** The prompt: a word, a name, some initials, a film title, a date or the start of a law. */
   word: string;
+  type: Category;
+  kind: WordKind | null;
   category: WordCategory;
   phase: RoundPhase;
   phaseEndsAt: number | null;
@@ -81,6 +84,9 @@ export function viewFor(state: GameState, viewerId: string): PlayerView {
     round: round
       ? {
           word: round.word,
+          // Rooms saved before categories existed only had words.
+          type: round.type ?? "words",
+          kind: round.kind ?? null,
           category: round.category,
           phase: round.phase,
           phaseEndsAt: round.phaseEndsAt,

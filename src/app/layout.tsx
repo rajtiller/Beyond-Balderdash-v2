@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Beyond Balderdash",
-  description: "Write fake definitions, spot the real one, fool your friends.",
+  description: "Make up convincing answers, spot the real one, fool your friends.",
 };
 
 export const viewport: Viewport = {

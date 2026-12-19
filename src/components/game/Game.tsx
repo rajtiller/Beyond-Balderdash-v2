@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { PlayerView } from "@/game/view";
-import { CATEGORY_LABELS } from "@/game/words";
+import { CATEGORY_INFO } from "@/game/words";
 import { GameOver } from "./GameOver";
 import { Lobby } from "./Lobby";
 import { Log } from "./Log";
 import { Reveal } from "./Reveal";
-import type { Dispatch } from "./shared";
+import { categoryLabel, promptSize, type Dispatch } from "./shared";
 import { PlayerStrip, TopBar, type ViewAs } from "./TopBar";
 import { useGameSounds } from "./useGameSounds";
 import { useRevealSequence } from "./useRevealSequence";
@@ -97,9 +97,9 @@ function RoundIntro({ view }: { view: PlayerView }) {
         <p className="text-sm font-semibold uppercase tracking-[0.3em] text-accent">
           {final ? "Final round" : `Round ${view.roundNumber} of ${view.settings.totalRounds}`}
         </p>
-        <p className="mt-3 text-xs uppercase tracking-widest text-muted">{CATEGORY_LABELS[round.category]}</p>
-        <p className="mt-1 font-display text-5xl font-bold sm:text-6xl">{round.word}</p>
-        <p className="mt-4 text-muted">Get your fake definition ready…</p>
+        <p className="mt-3 text-xs uppercase tracking-widest text-muted">{categoryLabel(round)}</p>
+        <p className={`mx-auto mt-1 max-w-xl px-4 font-display font-bold ${promptSize(round.word, "text-5xl sm:text-6xl")}`}>{round.word}</p>
+        <p className="mt-4 text-muted">{CATEGORY_INFO[round.type].question}</p>
       </div>
     </div>
   );

@@ -3,9 +3,22 @@
 import { useEffect, useState } from "react";
 import type { GameAction } from "@/game/types";
 import type { PlayerView } from "@/game/view";
-import { CATEGORY_LABELS } from "@/game/words";
+import { CATEGORY_INFO } from "@/game/words";
+import type { RoundView } from "@/game/view";
 
 export type Dispatch = (action: GameAction) => void;
+
+/** "Movies", or "Movies · House" for a prompt from the host's pack. */
+export function categoryLabel(round: RoundView): string {
+  return CATEGORY_INFO[round.type].label + (round.category === "house" ? " · House" : "");
+}
+
+/** Long prompts (laws, film titles) get a smaller size than single words. */
+export function promptSize(prompt: string, big = "text-4xl sm:text-5xl"): string {
+  if (prompt.length > 60) return "text-xl sm:text-2xl";
+  if (prompt.length > 24) return "text-2xl sm:text-3xl";
+  return big;
+}
 
 export function WordHeader({ view, now }: { view: PlayerView; now?: number }) {
   const round = view.round!;
@@ -15,8 +28,9 @@ export function WordHeader({ view, now }: { view: PlayerView; now?: number }) {
   const urgent = left !== null && left < 10_000;
   return (
     <div className="rounded-2xl border border-line bg-card p-5 text-center shadow-sm">
-      <p className="text-xs font-semibold uppercase tracking-widest text-muted">{CATEGORY_LABELS[round.category]}</p>
-      <h2 className="mt-1 break-words font-display text-4xl font-bold sm:text-5xl">{round.word}</h2>
+      <p className="text-xs font-semibold uppercase tracking-widest text-muted">{categoryLabel(round)}</p>
+      <h2 className={`mt-1 break-words font-display font-bold ${promptSize(round.word)}`}>{round.word}</h2>
+      <p className="mt-2 text-sm text-muted">{CATEGORY_INFO[round.type].question}</p>
       {left !== null && (
         <div className="mt-4" role="timer" aria-label={`${Math.ceil(left / 1000)} seconds left`}>
           <div className="h-2 overflow-hidden rounded-full bg-line">

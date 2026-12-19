@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { applyAction, createGame, ROUND_INTRO_MS, SCORING_PRESETS } from "./engine";
 import { parsePack } from "./packs";
-import { WORDS } from "./words";
+import { CATEGORY_INFO, WORDS } from "./words";
+import { BUILT_IN_CATEGORIES } from "./types";
+import { planBotMove } from "./bots";
 import { REAL, type GameAction, type GameState } from "./types";
 import { viewFor } from "./view";
 
@@ -184,17 +186,18 @@ describe("flow", () => {
     expect(s.currentRound!.phase).toBe("voting");
   });
 
-  it("filters words by category", () => {
+  it("plays only the chosen categories", () => {
     const s = act(
       createGame({
         roomCode: "T",
         seed: 7,
         players: [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }],
-        settings: { categories: ["actions"] },
+        settings: { categories: ["laws"] },
       }),
       { type: "START_GAME", playerId: "a", now: T0 },
     );
-    expect(s.currentRound!.category).toBe("actions");
+    expect(s.currentRound!.type).toBe("laws");
+    expect(viewFor(s, "a").round!.type).toBe("laws");
   });
 });
 
@@ -283,17 +286,57 @@ describe("rooms", () => {
   });
 });
 
-describe("word list", () => {
-  it("has about 250 distinct words with tidy, short definitions", () => {
-    expect(WORDS.length).toBeGreaterThanOrEqual(200);
-    expect(new Set(WORDS.map((w) => w.word)).size).toBe(WORDS.length);
-    for (const w of WORDS) {
-      // Real definitions must pass as player-written ones.
-      expect(w.definition.length, w.word).toBeLessThanOrEqual(160);
-      expect(w.definition, w.word).toMatch(/^[A-Z“"].*[.!?]$/);
+describe("built-in prompts", () => {
+  it("has plenty of distinct words with tidy, short definitions", () => {
+    const words = WORDS.filter((w) => w.type === "words");
+    expect(words.length).toBeGreaterThanOrEqual(200);
+    expect(new Set(words.map((w) => w.word)).size).toBe(words.length);
+    for (const w of words) {
       // A definition that repeats its word is a giveaway.
       expect(w.definition.toLowerCase(), w.word).not.toContain(w.word.toLowerCase());
     }
+  });
+
+  it("covers every category, with answers that could pass as a player's", () => {
+    for (const c of BUILT_IN_CATEGORIES) {
+      const list = WORDS.filter((w) => w.type === c);
+      expect(list.length, c).toBeGreaterThanOrEqual(15);
+      expect(new Set(list.map((w) => w.word)).size, c).toBe(list.length);
+      expect(CATEGORY_INFO[c].question, c).toMatch(/\?$/);
+    }
+    for (const w of WORDS) {
+      expect(w.definition.length, w.word).toBeLessThanOrEqual(160);
+      // Laws give the start of a sentence; their answers finish it.
+      if (w.type === "laws") {
+        expect(w.word, w.word).toMatch(/…$/);
+        expect(w.definition, w.word).toMatch(/^[a-z].*\.$/);
+      } else {
+        expect(w.definition, w.word).toMatch(/^[A-Z“"'].*[.!?]['"”]?$/);
+      }
+    }
+    expect(new Set(WORDS.map((w) => w.id)).size).toBe(WORDS.length);
+  });
+
+  it("gives every category a fair share of rounds, however many prompts it has", () => {
+    const counts: Record<string, number> = {};
+    for (let seed = 1; seed <= 600; seed++) {
+      const s = act({ ...newGame(3), rngState: seed }, { type: "START_GAME", playerId: "p0", now: T0 });
+      counts[s.currentRound!.type] = (counts[s.currentRound!.type] ?? 0) + 1;
+    }
+    for (const c of BUILT_IN_CATEGORIES) expect(counts[c], c).toBeGreaterThan(60);
+  });
+
+  it("bots answer in kind: invented initials use the right letters", () => {
+    const s = act(
+      createGame({ roomCode: "T", seed: 3, players: [{ id: "a", name: "A" }, { id: "bot-1", name: "B", isBot: true }, { id: "c", name: "C" }], settings: { categories: ["initials"] } }),
+      { type: "START_GAME", playerId: "a", now: T0 },
+    );
+    const plan = planBotMove(viewFor(s, "bot-1"), () => 0.5, T0)!;
+    expect(plan.action.type).toBe("SUBMIT_DEFINITION");
+    const text = (plan.action as { text: string }).text;
+    const letters = s.currentRound!.word.replace(/\(.*\)/, "").toUpperCase().replace(/[^A-Z]/g, "");
+    const initials = text.replace(/\.$/, "").split(" ").map((w) => w[0]).join("");
+    expect(initials).toBe(letters);
   });
 });
 
@@ -318,10 +361,20 @@ describe("house word packs", () => {
   it("reports bad lines by number", () => {
     const { errors } = parsePack("good: fine\njust a word\ngood: again\nlong: " + "x".repeat(200));
     expect(errors).toEqual([
-      'Line 2: write it as "word: definition".',
+      'Line 2: write it as "prompt: answer", for example "word: definition".',
       'Line 3: "good" is already in the pack.',
-      "Line 4: keep the definition under 160 characters, like the players' fakes.",
+      "Line 4: keep the answer under 160 characters, like the players' fakes.",
     ]);
+  });
+
+  it("puts lines after a [section] in that category", () => {
+    const { words, errors } = parsePack("zorp: a noise\n[Movies]\nOur Trip (2019): Dad gets lost.\n[people]\nAunt Bev: Drove to Ohio.\n[nonsense]");
+    expect(words.map((w) => [w.word, w.type, w.category])).toEqual([
+      ["zorp", "words", "house"],
+      ["Our Trip (2019)", "movies", "house"],
+      ["Aunt Bev", "people", "house"],
+    ]);
+    expect(errors).toEqual(["Line 6: unknown section. Use one of [words], [people], [initials], [movies], [dates], [laws]."]);
   });
 
   it("only the host loads a pack; bad packs are refused whole", () => {

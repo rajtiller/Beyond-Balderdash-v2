@@ -19,6 +19,8 @@ interface ConnState {
 /** How long a dropped connection keeps its seat before the player counts as away. */
 const RECONNECT_GRACE_MS = 8_000;
 const STORAGE_KEY = "game";
+/** A room nobody has been in for this long is cleared, so its code can be used again. */
+const IDLE_RESET_MS = 2 * 60 * 60 * 1000;
 
 /**
  * One instance per room code. It owns the authoritative GameState, runs the
@@ -38,6 +40,7 @@ export class Main extends Server<Env> {
     this.bots = new BotScheduler(randomSeed(), (action) => this.apply(action));
     // After a restart nobody is connected yet: anyone who doesn't come back within the grace period is away.
     for (const p of this.game.players) if (!p.isBot && p.isConnected) this.markAwaySoon(p.id);
+    if (saved && (await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + IDLE_RESET_MS);
     this.afterChange(false);
   }
 
@@ -49,6 +52,7 @@ export class Main extends Server<Env> {
     }
     const playerId = await playerIdFromSecret(secret);
     conn.setState({ playerId });
+    void this.ctx.storage.deleteAlarm();
     this.cancelAway(playerId);
 
     // Returning players get their seat back straight away.
@@ -86,6 +90,18 @@ export class Main extends Server<Env> {
   onClose(conn: Connection<ConnState>) {
     const playerId = conn.state?.playerId;
     if (playerId && !this.isOnline(playerId)) this.markAwaySoon(playerId);
+    if (this.connectionCount() === 0) void this.ctx.storage.setAlarm(Date.now() + IDLE_RESET_MS);
+  }
+
+  /** Fires when the room has been empty for IDLE_RESET_MS: start afresh. */
+  async onAlarm() {
+    if (this.connectionCount() > 0) return;
+    await this.ctx.storage.delete(STORAGE_KEY);
+    this.game = createGame({ roomCode: this.name.toUpperCase(), players: [], seed: randomSeed() });
+    this.bots.update(this.game); // cancels any bot moves still pending
+    for (const t of this.awayTimers.values()) clearTimeout(t);
+    this.awayTimers.clear();
+    this.schedulePhaseEnd();
   }
 
   /** GET /parties/main/:room — lets the join form check a code exists. */
@@ -131,6 +147,12 @@ export class Main extends Server<Env> {
     const endsAt = this.game.phase === "playing" ? this.game.currentRound?.phaseEndsAt : null;
     if (!endsAt) return;
     this.phaseTimer = setTimeout(() => this.apply({ type: "TICK", now: Date.now() }), Math.max(0, endsAt - Date.now()) + 50);
+  }
+
+  private connectionCount() {
+    let n = 0;
+    for (const _ of this.getConnections()) n++;
+    return n;
   }
 
   private isOnline(playerId: string) {

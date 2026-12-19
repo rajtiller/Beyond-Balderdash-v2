@@ -5,9 +5,12 @@ import { MAX_PACK_WORDS, parsePack } from "@/game/packs";
 import type { WordSource } from "@/game/types";
 import { WORDS } from "@/game/words";
 
-const EXAMPLE = `# One word per line, then its real definition.
+const EXAMPLE = `# One per line: the prompt, then the real answer.
 zorp: The noise our dishwasher makes when it's done.
-Grandpa's hat - The old fedora nobody is allowed to touch.`;
+Grandpa's hat - The old fedora nobody is allowed to touch.
+# Lines after [people], [initials], [movies], [dates] or [laws] are in that category.
+[people]
+Aunt Bev: Once drove to Ohio by accident on the way to the dentist.`;
 
 const SOURCES: { value: WordSource; label: string }[] = [
   { value: "builtin", label: "Built-in words" },
@@ -77,7 +80,7 @@ export function WordPackPanel(props: {
       {canEdit && open && (
         <div className="flex flex-col gap-2">
           <label htmlFor="word-pack" className="font-medium">
-            House words <span className="font-normal text-muted">(one per line: word, then its real definition)</span>
+            House words <span className="font-normal text-muted">(one per line: the prompt, then its real answer)</span>
           </label>
           <textarea
             id="word-pack"
@@ -90,7 +93,7 @@ export function WordPackPanel(props: {
           />
           <p className="text-muted">
             Inside jokes, family words, terms from your job: anything only someone in on it would know. Other players never see your
-            definitions, but you will, so maybe don&apos;t vote on your own words.
+            answers, but you will, so maybe don&apos;t vote on your own prompts.
           </p>
           {text.trim() && (
             <p className={parsed.errors.length ? "text-red-600" : "text-real"} aria-live="polite">

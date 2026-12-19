@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { MAX_DEFINITION_LENGTH } from "@/game/types";
 import type { PlayerView } from "@/game/view";
+import { CATEGORY_INFO } from "@/game/words";
 import { HostSkip, Progress, WordHeader, type Dispatch } from "./shared";
 
 export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: Dispatch; now: number }) {
@@ -11,12 +12,13 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
   const [editing, setEditing] = useState(round.myDefinition === null);
   const clean = draft.replace(/\s+/g, " ").trim();
   const left = MAX_DEFINITION_LENGTH - draft.length;
+  const info = CATEGORY_INFO[round.type];
 
   return (
     <section className="flex flex-col gap-4">
       <WordHeader view={view} now={now} />
       {view.isSpectator ? (
-        <p className="text-center text-muted">Players are writing their definitions…</p>
+        <p className="text-center text-muted">Players are writing their fakes…</p>
       ) : editing || round.myDefinition === null ? (
         // Stays open until the server has accepted it, so a refused definition isn't lost.
         <form
@@ -29,7 +31,7 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
           }}
         >
           <label htmlFor="definition" className="text-sm font-medium">
-            Write a definition that sounds real. Only you can see it until voting.
+            Write a fake {info.answer} that sounds real. Only you can see it until voting.
           </label>
           <textarea
             id="definition"
@@ -44,7 +46,7 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
                 e.currentTarget.form?.requestSubmit();
               }
             }}
-            placeholder={`${round.word}: …`}
+            placeholder={info.placeholder}
             enterKeyHint="send"
             className="w-full resize-none rounded-xl border border-line bg-card p-3 text-lg outline-accent"
           />

@@ -201,7 +201,7 @@ function setWordPack(state: GameState, hostId: string, text: string): ActionResu
   }
   const { words, errors } = parsePack(text);
   if (errors.length) return fail(errors.slice(0, 3).join(" ") + (errors.length > 3 ? ` (and ${errors.length - 3} more)` : ""));
-  if (words.length === 0) return fail("Add at least one word, as “word: definition”.");
+  if (words.length === 0) return fail("Add at least one line, as “prompt: answer”.");
   const host = findPlayer(state, hostId)!;
   // Loading a pack switches the room to use it, mixed in with the built-in words.
   const settings = state.settings.wordSource === "builtin" ? { ...state.settings, wordSource: "mixed" as const } : state.settings;
@@ -255,7 +255,7 @@ function startGame(state: GameState, playerId: string, now: number): ActionResul
   if (count < MIN_PLAYERS) return fail(`At least ${MIN_PLAYERS} players are needed.`);
   if (count > MAX_PLAYERS) return fail(`At most ${MAX_PLAYERS} players can play.`);
   if (wordPool(state).length === 0) {
-    return fail(state.settings.wordSource === "house" ? "Load some house words first, or include the built-in words." : "No words match those categories.");
+    return fail(state.settings.wordSource === "house" ? "Load some house words first, or include the built-in words." : "Nothing to play in those categories.");
   }
   const started: GameState = { ...state, phase: "playing", roundNumber: 0 };
   return ok(beginRound(addLog(started, "The game has started."), now));
@@ -263,11 +263,11 @@ function startGame(state: GameState, playerId: string, now: number): ActionResul
 
 function submitDefinition(state: GameState, playerId: string, text: string, now: number): ActionResult {
   const round = state.currentRound;
-  if (state.phase !== "playing" || round?.phase !== "writing") return fail("Definitions are not being collected.");
+  if (state.phase !== "playing" || round?.phase !== "writing") return fail("Answers are not being collected.");
   const player = findPlayer(state, playerId);
   if (!player) return fail("Unknown player.");
   const clean = text.replace(/\s+/g, " ").trim();
-  if (!clean) return fail("Write a definition first.");
+  if (!clean) return fail("Write an answer first.");
   if (clean.length > MAX_DEFINITION_LENGTH) return fail(`Keep it under ${MAX_DEFINITION_LENGTH} characters.`);
   // Two identical cards would give themselves away as fakes.
   const key = normalizeDefinition(clean);
@@ -276,7 +276,7 @@ function submitDefinition(state: GameState, playerId: string, text: string, now:
   }
   const firstTime = !(playerId in round.submissions);
   let next = withRound(state, { ...round, submissions: { ...round.submissions, [playerId]: clean } });
-  if (firstTime) next = addLog(next, `${player.name} submitted a definition.`);
+  if (firstTime) next = addLog(next, `${player.name} submitted an answer.`);
   return ok(advanceIfComplete(next, now));
 }
 
@@ -286,9 +286,9 @@ function vote(state: GameState, playerId: string, definitionId: string, now: num
   const player = findPlayer(state, playerId);
   if (!player) return fail("Unknown player.");
   const def = round.definitions.find((d) => d.id === definitionId);
-  if (!def) return fail("That definition doesn't exist.");
+  if (!def) return fail("That answer doesn't exist.");
   if (def.authorId === playerId || (def.authorId === REAL && round.knewIt.includes(playerId))) {
-    return fail("You can't vote for your own definition.");
+    return fail("You can't vote for your own answer.");
   }
   const firstTime = !(playerId in round.votes);
   let next = withRound(state, { ...round, votes: { ...round.votes, [playerId]: definitionId } });
@@ -369,11 +369,18 @@ function beginRound(state: GameState, now: number): GameState {
     unused = pool;
     used = used.filter((id) => !pool.some((w) => w.id === id));
   }
-  const [r, rngState] = nextRandom(state.rngState);
-  const entry = unused[Math.floor(r * unused.length)];
+  // Pick a category first, then a prompt in it, so small categories (laws) come up as often as big ones (words).
+  const types = [...new Set(unused.map((w) => w.type))];
+  const [r1, rng1] = nextRandom(state.rngState);
+  const type = types[Math.floor(r1 * types.length)];
+  const ofType = unused.filter((w) => w.type === type);
+  const [r2, rngState] = nextRandom(rng1);
+  const entry = ofType[Math.floor(r2 * ofType.length)];
   const round: Round = {
     wordId: entry.id,
     word: entry.word,
+    type: entry.type,
+    kind: entry.kind,
     category: entry.category,
     realDefinition: entry.definition,
     phase: "writing",
@@ -422,7 +429,7 @@ function openVoting(state: GameState, now: number): GameState {
     { ...state, rngState },
     { ...round, phase: "voting", phaseEndsAt: now + state.settings.votingTimer * 1000, definitions, knewIt },
   );
-  return addLog(next, `Voting is open: ${definitions.length} definitions.`);
+  return addLog(next, `Voting is open: ${definitions.length} answers.`);
 }
 
 function revealRound(state: GameState): GameState {
@@ -471,7 +478,7 @@ function revealRound(state: GameState): GameState {
   const next = withRound({ ...state, players }, { ...round, phase: "reveal", phaseEndsAt: null, definitions, results });
   return addLog(
     next,
-    `The real meaning of “${round.word}”: ${round.realDefinition} ` +
+    `The real answer for “${round.word}”: ${round.realDefinition} ` +
       (finders.length ? `Found by ${finders.join(", ")}.` : "Nobody found it!"),
     "reveal",
   );
