@@ -39,13 +39,7 @@ Two free services: **Cloudflare** runs the game server (a Worker with one Durabl
 
    After that, it redeploys whenever `party/`, `src/game/`, `wrangler.jsonc` or the package files change on `main`. Until both secrets exist it skips the deploy, so pushes don't fail. To deploy from your own computer instead: `npx wrangler login`, then `npm run deploy:party`.
 
-2. **Website (Netlify).** In Netlify: *Add new site → Import an existing project → GitHub →* this repository. The build settings come from `netlify.toml`. Before the first deploy, open *Site configuration → Environment variables* and add:
-
-   ```
-   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-subdomain>.workers.dev
-   ```
-
-   Use just the address from step 1, without `https://`. Then deploy. Every push to `main` redeploys the site.
+2. **Website (Netlify).** In Netlify: *Add new site → Import an existing project → GitHub →* this repository, then deploy. The build settings and the game server's address (`NEXT_PUBLIC_PARTYKIT_HOST`) come from `netlify.toml`; if your Worker's address is different, change it there. Every push to `main` redeploys the site.
 
 ## How to play
 

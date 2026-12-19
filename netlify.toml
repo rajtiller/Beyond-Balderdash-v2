@@ -6,5 +6,6 @@
 
 [build.environment]
   NODE_VERSION = "22"
-  # Set NEXT_PUBLIC_PARTYKIT_HOST in the Netlify site settings (or here) to
-  # the game server's host, e.g. beyond-balderdash.<your-subdomain>.workers.dev
+  # The game server (Cloudflare Worker), deployed by .github/workflows/deploy-server.yml.
+  # Not a secret: browsers connect to it directly.
+  NEXT_PUBLIC_PARTYKIT_HOST = "beyond-balderdash.raj-tiller-0f6.workers.dev"
