@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #fbf7f0;
+  --color-card: #ffffff;
+  --color-ink: #1f1b2e;
+  --color-muted: #6b6578;
+  --color-line: #e7e0d4;
+  --color-accent: #6d28d9;
+  --color-accent-soft: #ede9fe;
+  --color-real: #047857;
+  --color-real-soft: #d1fae5;
+  --font-display: ui-serif, Georgia, "Times New Roman", serif;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+  }
+}

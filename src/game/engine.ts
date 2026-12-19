@@ -1,0 +1,305 @@
+import { nextRandom, shuffle } from "./rng";
+import {
+  MAX_DEFINITION_LENGTH,
+  REAL,
+  type ActionResult,
+  type Definition,
+  type GameAction,
+  type GameState,
+  type Player,
+  type Round,
+  type RoundResult,
+  type Settings,
+} from "./types";
+import { WORDS } from "./words";
+
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 8;
+
+export const DEFAULT_SETTINGS: Settings = {
+  totalRounds: 5,
+  definitionTimer: 60,
+  votingTimer: 30,
+  categories: [],
+  pointsForFindingReal: 2,
+  pointsPerVoteReceived: 1,
+};
+
+export interface NewPlayer {
+  id: string;
+  name: string;
+  isBot?: boolean;
+}
+
+export function createGame(opts: {
+  roomCode: string;
+  players: NewPlayer[];
+  seed: number;
+  settings?: Partial<Settings>;
+}): GameState {
+  if (opts.players.length === 0) throw new Error("A game needs at least one player.");
+  const players: Player[] = opts.players.map((p) => ({
+    id: p.id,
+    name: p.name.trim() || "Player",
+    score: 0,
+    isConnected: true,
+    isBot: p.isBot ?? false,
+  }));
+  return {
+    roomCode: opts.roomCode,
+    phase: "lobby",
+    hostId: players[0].id,
+    players,
+    currentRound: null,
+    roundNumber: 0,
+    settings: { ...DEFAULT_SETTINGS, ...opts.settings },
+    usedWordIds: [],
+    log: [],
+    rngState: opts.seed | 0,
+  };
+}
+
+/** Pure reducer: never mutates `state`. Rejects illegal actions with a readable error. */
+export function applyAction(state: GameState, action: GameAction): ActionResult {
+  switch (action.type) {
+    case "START_GAME":
+      return startGame(state, action.playerId, action.now);
+    case "SUBMIT_DEFINITION":
+      return submitDefinition(state, action.playerId, action.text, action.now);
+    case "VOTE":
+      return vote(state, action.playerId, action.definitionId, action.now);
+    case "TICK":
+      return ok(tick(state, action.now));
+    case "SKIP_PHASE":
+      return skipPhase(state, action.playerId, action.now);
+    case "NEXT_ROUND":
+      return nextRound(state, action.playerId, action.now);
+    case "REMATCH":
+      return rematch(state, action.playerId);
+    case "SET_CONNECTED":
+      return setConnected(state, action.playerId, action.isConnected, action.now);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Actions
+
+function startGame(state: GameState, playerId: string, now: number): ActionResult {
+  if (state.phase !== "lobby") return fail("The game has already started.");
+  if (playerId !== state.hostId) return fail("Only the host can start the game.");
+  const count = state.players.filter((p) => p.isConnected).length;
+  if (count < MIN_PLAYERS) return fail(`At least ${MIN_PLAYERS} players are needed.`);
+  if (count > MAX_PLAYERS) return fail(`At most ${MAX_PLAYERS} players can play.`);
+  const started: GameState = { ...state, phase: "playing", roundNumber: 0 };
+  return ok(beginRound(addLog(started, "The game has started."), now));
+}
+
+function submitDefinition(state: GameState, playerId: string, text: string, now: number): ActionResult {
+  const round = state.currentRound;
+  if (state.phase !== "playing" || round?.phase !== "writing") return fail("Definitions are not being collected.");
+  const player = findPlayer(state, playerId);
+  if (!player) return fail("Unknown player.");
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return fail("Write a definition first.");
+  if (clean.length > MAX_DEFINITION_LENGTH) return fail(`Keep it under ${MAX_DEFINITION_LENGTH} characters.`);
+  const firstTime = !(playerId in round.submissions);
+  let next = withRound(state, { ...round, submissions: { ...round.submissions, [playerId]: clean } });
+  if (firstTime) next = addLog(next, `${player.name} submitted a definition.`);
+  return ok(advanceIfComplete(next, now));
+}
+
+function vote(state: GameState, playerId: string, definitionId: string, now: number): ActionResult {
+  const round = state.currentRound;
+  if (state.phase !== "playing" || round?.phase !== "voting") return fail("Voting is not open.");
+  const player = findPlayer(state, playerId);
+  if (!player) return fail("Unknown player.");
+  const def = round.definitions.find((d) => d.id === definitionId);
+  if (!def) return fail("That definition doesn't exist.");
+  if (def.authorId === playerId) return fail("You can't vote for your own definition.");
+  const firstTime = !(playerId in round.votes);
+  let next = withRound(state, { ...round, votes: { ...round.votes, [playerId]: definitionId } });
+  if (firstTime) next = addLog(next, `${player.name} voted.`);
+  return ok(advanceIfComplete(next, now));
+}
+
+/** Ends the current phase if its deadline has passed. */
+export function tick(state: GameState, now: number): GameState {
+  const round = state.currentRound;
+  if (state.phase !== "playing" || !round || round.phaseEndsAt === null) return state;
+  if (now < round.phaseEndsAt) return state;
+  return endPhase(addLog(state, "Time's up."), now);
+}
+
+function skipPhase(state: GameState, playerId: string, now: number): ActionResult {
+  if (playerId !== state.hostId) return fail("Only the host can skip ahead.");
+  const round = state.currentRound;
+  if (state.phase !== "playing" || !round || round.phase === "reveal") return fail("There's nothing to skip.");
+  return ok(endPhase(addLog(state, "The host skipped ahead."), now));
+}
+
+function nextRound(state: GameState, playerId: string, now: number): ActionResult {
+  if (playerId !== state.hostId) return fail("Only the host can move on.");
+  if (state.phase !== "playing" || state.currentRound?.phase !== "reveal") return fail("Finish this round first.");
+  if (state.roundNumber >= state.settings.totalRounds) {
+    const best = Math.max(...state.players.map((p) => p.score));
+    const winners = state.players.filter((p) => p.score === best).map((p) => p.name);
+    return ok(addLog({ ...state, phase: "gameover" }, `Game over. Winner: ${winners.join(" & ")} with ${best} points.`));
+  }
+  return ok(beginRound(state, now));
+}
+
+function rematch(state: GameState, playerId: string): ActionResult {
+  if (playerId !== state.hostId) return fail("Only the host can start a rematch.");
+  if (state.phase !== "gameover") return fail("The game isn't over yet.");
+  return ok(
+    addLog(
+      {
+        ...state,
+        phase: "lobby",
+        currentRound: null,
+        roundNumber: 0,
+        players: state.players.map((p) => ({ ...p, score: 0 })),
+      },
+      "Rematch! Back to the lobby.",
+    ),
+  );
+}
+
+function setConnected(state: GameState, playerId: string, isConnected: boolean, now: number): ActionResult {
+  const player = findPlayer(state, playerId);
+  if (!player) return fail("Unknown player.");
+  if (player.isConnected === isConnected) return ok(state);
+  let next: GameState = {
+    ...state,
+    players: state.players.map((p) => (p.id === playerId ? { ...p, isConnected } : p)),
+  };
+  next = addLog(next, `${player.name} ${isConnected ? "reconnected" : "disconnected"}.`);
+  // Hand the host role to someone who is still here.
+  if (!isConnected && playerId === state.hostId) {
+    const heir = next.players.find((p) => p.isConnected && !p.isBot) ?? next.players.find((p) => p.isConnected);
+    if (heir) next = addLog({ ...next, hostId: heir.id }, `${heir.name} is now the host.`);
+  }
+  // A missing player shouldn't hold up the round.
+  return ok(advanceIfComplete(next, now));
+}
+
+// ---------------------------------------------------------------------------
+// Round flow
+
+function beginRound(state: GameState, now: number): GameState {
+  const pool = WORDS.filter((w) => state.settings.categories.length === 0 || state.settings.categories.includes(w.category));
+  let unused = pool.filter((w) => !state.usedWordIds.includes(w.id));
+  let used = state.usedWordIds;
+  if (unused.length === 0) {
+    // Every word in the pool has been played: start over.
+    unused = pool;
+    used = used.filter((id) => !pool.some((w) => w.id === id));
+  }
+  const [r, rngState] = nextRandom(state.rngState);
+  const entry = unused[Math.floor(r * unused.length)];
+  const round: Round = {
+    wordId: entry.id,
+    word: entry.word,
+    category: entry.category,
+    realDefinition: entry.definition,
+    phase: "writing",
+    phaseEndsAt: now + state.settings.definitionTimer * 1000,
+    submissions: {},
+    definitions: [],
+    votes: {},
+    results: null,
+  };
+  const roundNumber = state.roundNumber + 1;
+  return addLog(
+    { ...state, rngState, roundNumber, currentRound: round, usedWordIds: [...used, entry.id] },
+    `Round ${roundNumber}: “${entry.word}”.`,
+  );
+}
+
+/** Moves on as soon as every connected player has done their part. */
+function advanceIfComplete(state: GameState, now: number): GameState {
+  const round = state.currentRound;
+  if (state.phase !== "playing" || !round || round.phase === "reveal") return state;
+  const waitingOn = round.phase === "writing" ? round.submissions : round.votes;
+  const everyoneDone = state.players.filter((p) => p.isConnected).every((p) => p.id in waitingOn);
+  return everyoneDone ? endPhase(state, now) : state;
+}
+
+function endPhase(state: GameState, now: number): GameState {
+  const round = state.currentRound!;
+  return round.phase === "writing" ? openVoting(state, now) : revealRound(state);
+}
+
+function openVoting(state: GameState, now: number): GameState {
+  const round = state.currentRound!;
+  const entries: Omit<Definition, "id">[] = [
+    { text: round.realDefinition, authorId: REAL, votes: [] },
+    ...Object.entries(round.submissions).map(([authorId, text]) => ({ text, authorId, votes: [] })),
+  ];
+  const [shuffled, rngState] = shuffle(entries, state.rngState);
+  const definitions = shuffled.map((d, i) => ({ ...d, id: `d${i + 1}` }));
+  const next = withRound(
+    { ...state, rngState },
+    { ...round, phase: "voting", phaseEndsAt: now + state.settings.votingTimer * 1000, definitions },
+  );
+  return addLog(next, `Voting is open: ${definitions.length} definitions.`);
+}
+
+function revealRound(state: GameState): GameState {
+  const round = state.currentRound!;
+  const { pointsForFindingReal, pointsPerVoteReceived } = state.settings;
+
+  const definitions = round.definitions.map((d) => ({
+    ...d,
+    votes: Object.entries(round.votes)
+      .filter(([, defId]) => defId === d.id)
+      .map(([voterId]) => voterId),
+  }));
+
+  const results: Record<string, RoundResult> = {};
+  for (const p of state.players) results[p.id] = { delta: 0, foundReal: false, fooled: 0 };
+  for (const d of definitions) {
+    for (const voterId of d.votes) {
+      if (d.authorId === REAL) {
+        results[voterId].foundReal = true;
+        results[voterId].delta += pointsForFindingReal;
+      } else if (d.authorId !== voterId && results[d.authorId]) {
+        results[d.authorId].fooled += 1;
+        results[d.authorId].delta += pointsPerVoteReceived;
+      }
+    }
+  }
+
+  const players = state.players.map((p) => ({ ...p, score: p.score + results[p.id].delta }));
+  const finders = state.players.filter((p) => results[p.id].foundReal).map((p) => p.name);
+  const next = withRound({ ...state, players }, { ...round, phase: "reveal", phaseEndsAt: null, definitions, results });
+  return addLog(
+    next,
+    `The real meaning of “${round.word}”: ${round.realDefinition} ` +
+      (finders.length ? `Found by ${finders.join(", ")}.` : "Nobody found it!"),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+
+function ok(state: GameState): ActionResult {
+  return { ok: true, state };
+}
+
+function fail(error: string): ActionResult {
+  return { ok: false, error };
+}
+
+function findPlayer(state: GameState, id: string): Player | undefined {
+  return state.players.find((p) => p.id === id);
+}
+
+function withRound(state: GameState, round: Round): GameState {
+  return { ...state, currentRound: round };
+}
+
+function addLog(state: GameState, text: string): GameState {
+  const seq = (state.log.at(-1)?.seq ?? 0) + 1;
+  return { ...state, log: [...state.log, { seq, round: state.roundNumber, text }] };
+}
