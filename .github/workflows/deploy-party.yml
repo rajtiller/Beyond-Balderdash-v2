@@ -1,0 +1,43 @@
+# Redeploys the PartyKit game server when the server or game code changes on main.
+# One-time setup: run `npx partykit token generate` on your computer, then add
+# PARTYKIT_LOGIN and PARTYKIT_TOKEN as repository secrets
+# (Settings → Secrets and variables → Actions). Until both exist, this job skips the deploy.
+name: Deploy game server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "party/**"
+      - "src/game/**"
+      - "partykit.json"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy-party.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-party
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PARTYKIT_LOGIN: ${{ secrets.PARTYKIT_LOGIN }}
+      PARTYKIT_TOKEN: ${{ secrets.PARTYKIT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Deploy to PartyKit
+        run: |
+          if [ -z "$PARTYKIT_LOGIN" ] || [ -z "$PARTYKIT_TOKEN" ]; then
+            echo "::warning::PARTYKIT_LOGIN / PARTYKIT_TOKEN secrets are not set, so the deploy was skipped."
+            exit 0
+          fi
+          npx partykit deploy

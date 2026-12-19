@@ -54,7 +54,13 @@ Two free services: **PartyKit** runs the game server (live rooms, timers), and *
 
    Use just the address from step 1, without `https://`. Then deploy. Every push to `main` redeploys the site.
 
-3. When you change anything under `party/` or `src/game/`, run `npm run deploy:party` again: the game server doesn't redeploy on its own.
+3. **Automatic game-server deploys (optional).** `.github/workflows/deploy-party.yml` runs the tests and redeploys the game server whenever `party/`, `src/game/`, `partykit.json` or the package files change on `main`. You can also start it by hand from the *Actions* tab. To turn it on, run this once on your computer after logging in:
+
+   ```bash
+   npx partykit token generate
+   ```
+
+   It prints `PARTYKIT_LOGIN=…` and `PARTYKIT_TOKEN=…`. In GitHub, open *Settings → Secrets and variables → Actions* and add both as repository secrets. Until both are set, the workflow skips the deploy, so pushes don't fail. Without it, run `npm run deploy:party` yourself after changing those files.
 
 ## How to play
 
