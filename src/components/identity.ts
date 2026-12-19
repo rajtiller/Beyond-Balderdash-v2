@@ -34,7 +34,7 @@ export function normalizeCode(input: string): string {
 
 export const isValidCode = (code: string) => /^[A-Z]{4}$/.test(code);
 
-/** Where the PartyKit room server runs. Set NEXT_PUBLIC_PARTYKIT_HOST in production. */
+/** Where the game server (Cloudflare Worker) runs. Set NEXT_PUBLIC_PARTYKIT_HOST in production. */
 export const PARTYKIT_HOST = process.env.NEXT_PUBLIC_PARTYKIT_HOST || "localhost:1999";
 
 export function roomHttpUrl(code: string): string {

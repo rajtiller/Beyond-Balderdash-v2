@@ -1,4 +1,4 @@
-import type * as Party from "partykit/server";
+import { routePartykitRequest, Server, type Connection, type ConnectionContext, type WSMessage } from "partyserver";
 import { BotScheduler } from "../src/game/bots";
 import { applyAction, createGame } from "../src/game/engine";
 import {
@@ -23,26 +23,25 @@ const STORAGE_KEY = "game";
 /**
  * One instance per room code. It owns the authoritative GameState, runs the
  * same pure reducer as practice mode, and sends every connection only the
- * view that player is allowed to see.
+ * view that player is allowed to see. It runs as a Cloudflare Durable Object;
+ * clients reach it at /parties/main/:code (the "Main" binding, kebab-cased).
  */
-export default class RoomServer implements Party.Server {
+export class Main extends Server<Env> {
   private game!: GameState;
   private bots!: BotScheduler;
   private phaseTimer: ReturnType<typeof setTimeout> | null = null;
   private awayTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  constructor(readonly room: Party.Room) {}
-
   async onStart() {
-    const saved = await this.room.storage.get<GameState>(STORAGE_KEY);
-    this.game = saved ?? createGame({ roomCode: this.room.id.toUpperCase(), players: [], seed: randomSeed() });
+    const saved = await this.ctx.storage.get<GameState>(STORAGE_KEY);
+    this.game = saved ?? createGame({ roomCode: this.name.toUpperCase(), players: [], seed: randomSeed() });
     this.bots = new BotScheduler(randomSeed(), (action) => this.apply(action));
     // After a restart nobody is connected yet: anyone who doesn't come back within the grace period is away.
     for (const p of this.game.players) if (!p.isBot && p.isConnected) this.markAwaySoon(p.id);
     this.afterChange(false);
   }
 
-  async onConnect(conn: Party.Connection<ConnState>, ctx: Party.ConnectionContext) {
+  async onConnect(conn: Connection<ConnState>, ctx: ConnectionContext) {
     const secret = new URL(ctx.request.url).searchParams.get("secret") ?? "";
     if (secret.length < 16 || secret.length > 128) {
       conn.close(4000, "Missing player secret");
@@ -60,7 +59,7 @@ export default class RoomServer implements Party.Server {
     this.sendView(conn);
   }
 
-  onMessage(raw: string | ArrayBuffer | ArrayBufferView, sender: Party.Connection<ConnState>) {
+  onMessage(sender: Connection<ConnState>, raw: WSMessage) {
     const playerId = sender.state?.playerId;
     if (!playerId || typeof raw !== "string" || raw.length > MAX_MESSAGE_BYTES) return;
 
@@ -84,13 +83,13 @@ export default class RoomServer implements Party.Server {
     if (error) send(sender, { t: "error", message: error });
   }
 
-  onClose(conn: Party.Connection<ConnState>) {
+  onClose(conn: Connection<ConnState>) {
     const playerId = conn.state?.playerId;
     if (playerId && !this.isOnline(playerId)) this.markAwaySoon(playerId);
   }
 
   /** GET /parties/main/:room — lets the join form check a code exists. */
-  async onRequest(req: Party.Request) {
+  async onRequest(req: Request) {
     if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
     const info: RoomInfo = {
       exists: this.game.players.some((p) => !p.isBot),
@@ -114,13 +113,13 @@ export default class RoomServer implements Party.Server {
   }
 
   private afterChange(persist: boolean) {
-    if (persist) void this.room.storage.put(STORAGE_KEY, this.game);
-    for (const conn of this.room.getConnections<ConnState>()) this.sendView(conn);
+    if (persist) void this.ctx.storage.put(STORAGE_KEY, this.game);
+    for (const conn of this.getConnections<ConnState>()) this.sendView(conn);
     this.bots.update(this.game);
     this.schedulePhaseEnd();
   }
 
-  private sendView(conn: Party.Connection<ConnState>) {
+  private sendView(conn: Connection<ConnState>) {
     const playerId = conn.state?.playerId;
     if (!playerId) return;
     send(conn, { t: "view", view: viewFor(this.game, playerId), serverNow: Date.now() });
@@ -135,7 +134,7 @@ export default class RoomServer implements Party.Server {
   }
 
   private isOnline(playerId: string) {
-    for (const c of this.room.getConnections<ConnState>()) if (c.state?.playerId === playerId) return true;
+    for (const c of this.getConnections<ConnState>()) if (c.state?.playerId === playerId) return true;
     return false;
   }
 
@@ -157,10 +156,20 @@ export default class RoomServer implements Party.Server {
   }
 }
 
-function send(conn: Party.Connection, msg: ServerMessage) {
+function send(conn: Connection<ConnState>, msg: ServerMessage) {
   conn.send(JSON.stringify(msg));
 }
 
 function randomSeed() {
   return crypto.getRandomValues(new Uint32Array(1))[0] | 0;
 }
+
+/** Worker entry: hands /parties/main/:code to that room's Durable Object. */
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET" } });
+    }
+    return (await routePartykitRequest(request, env)) ?? new Response("Not found", { status: 404 });
+  },
+} satisfies ExportedHandler<Env>;

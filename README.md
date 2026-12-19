@@ -6,7 +6,7 @@ A real-time multiplayer web version of Beyond Balderdash: everyone sees an obscu
 
 ## Run it locally
 
-You need two terminals: one for the game server (PartyKit), one for the website (Next.js).
+You need two terminals: one for the game server (a local Cloudflare Worker, via Wrangler), one for the website (Next.js).
 
 ```bash
 npm install
@@ -28,39 +28,24 @@ npm test
 
 ## Deploy
 
-Two free services: **PartyKit** runs the game server (live rooms, timers), and **Netlify** serves the website. Netlify can't host the game server itself, because rooms need connections that stay open.
+Two free services: **Cloudflare** runs the game server (a Worker with one Durable Object per room, for live rooms and timers), and **Netlify** serves the website. Netlify can't host the game server itself, because rooms need connections that stay open.
 
-1. **Game server (PartyKit).** From the project folder on your computer:
+1. **Game server (Cloudflare).** The GitHub Action in `.github/workflows/deploy-server.yml` deploys it; you only set up access once.
+   1. Create a free account at dash.cloudflare.com and open *Workers & Pages* once, so the account gets its `workers.dev` subdomain.
+   2. Create an API token: *My Profile → API Tokens → Create Token →* the **Edit Cloudflare Workers** template.
+   3. Find your Account ID on the *Workers & Pages* overview page (right-hand side).
+   4. In GitHub, open *Settings → Secrets and variables → Actions* and add the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+   5. Run the workflow: *Actions → Deploy game server → Run workflow.* Its log ends with the server's address, such as `https://beyond-balderdash.<your-subdomain>.workers.dev`.
 
-   ```bash
-   npm install
-   ```
-
-   ```bash
-   npx partykit login
-   ```
-
-   ```bash
-   npm run deploy:party
-   ```
-
-   Login opens GitHub in your browser; that creates your PartyKit account. The deploy prints the server's address, such as `beyond-balderdash.<your-github-name>.partykit.dev`.
+   After that, it redeploys whenever `party/`, `src/game/`, `wrangler.jsonc` or the package files change on `main`. Until both secrets exist it skips the deploy, so pushes don't fail. To deploy from your own computer instead: `npx wrangler login`, then `npm run deploy:party`.
 
 2. **Website (Netlify).** In Netlify: *Add new site → Import an existing project → GitHub →* this repository. The build settings come from `netlify.toml`. Before the first deploy, open *Site configuration → Environment variables* and add:
 
    ```
-   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-github-name>.partykit.dev
+   NEXT_PUBLIC_PARTYKIT_HOST=beyond-balderdash.<your-subdomain>.workers.dev
    ```
 
    Use just the address from step 1, without `https://`. Then deploy. Every push to `main` redeploys the site.
-
-3. **Automatic game-server deploys (optional).** `.github/workflows/deploy-party.yml` runs the tests and redeploys the game server whenever `party/`, `src/game/`, `partykit.json` or the package files change on `main`. You can also start it by hand from the *Actions* tab. To turn it on, run this once on your computer after logging in:
-
-   ```bash
-   npx partykit token generate
-   ```
-
-   It prints `PARTYKIT_LOGIN=…` and `PARTYKIT_TOKEN=…`. In GitHub, open *Settings → Secrets and variables → Actions* and add both as repository secrets. Until both are set, the workflow skips the deploy, so pushes don't fail. Without it, run `npm run deploy:party` yourself after changing those files.
 
 ## How to play
 
@@ -97,7 +82,8 @@ The host can end writing or voting early and moves the game on after each reveal
 ## How it works
 
 ```
-party/server.ts   PartyKit room server: one instance per room code
+party/server.ts   Room server (PartyServer on a Cloudflare Durable Object): one per room code
+wrangler.jsonc    Cloudflare config for the game server
 src/game/         Pure, framework-free game logic, shared by server and browser
   types.ts        State, actions, settings
   engine.ts       createGame + applyAction: a pure reducer that validates every action
@@ -121,10 +107,10 @@ src/components/   useRoom (online), useLocalGame (practice), settings, identity
 - **The reveal is paced on each device.** The server scores the round at once; screens play the reveal from that, so a slow phone never holds up the room. The writing timer includes a 2.5s allowance for the round intro.
 - **Timers follow the server's clock.** Deadlines are server timestamps; each client corrects for its own clock offset, so countdowns agree across devices.
 
-Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, PartyKit, Vitest. shadcn/ui and Zustand from the original plan aren't needed yet.
+Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, PartyServer on Cloudflare Workers, Vitest. shadcn/ui and Zustand from the original plan aren't needed yet.
 
 ## Roadmap
 
 - More words: the list can grow to 500; packs could be saved and shared between rooms.
 - "Close enough" judging: let the host award points for a definition that's near the real one, not just identical.
-- Room cleanup: rooms are kept in PartyKit storage indefinitely; expire idle ones.
+- Room cleanup: rooms are kept in Durable Object storage indefinitely; expire idle ones.

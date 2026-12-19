@@ -1,4 +1,4 @@
-# Netlify builds and serves the website. The game server runs on PartyKit
+# Netlify builds and serves the website. The game server runs on Cloudflare
 # (see README: Deploy). Netlify detects Next.js and adds its runtime itself.
 [build]
   command = "npm run build"
@@ -7,4 +7,4 @@
 [build.environment]
   NODE_VERSION = "22"
   # Set NEXT_PUBLIC_PARTYKIT_HOST in the Netlify site settings (or here) to
-  # your PartyKit host, e.g. beyond-balderdash.<your-user>.partykit.dev
+  # the game server's host, e.g. beyond-balderdash.<your-subdomain>.workers.dev
