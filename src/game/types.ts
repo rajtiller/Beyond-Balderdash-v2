@@ -75,6 +75,8 @@ export interface LogEntry {
   seq: number;
   round: number;
   text: string;
+  /** "reveal" entries give away the answer; screens hold them back until the reveal has played. */
+  kind?: "reveal";
 }
 
 export interface GameState {

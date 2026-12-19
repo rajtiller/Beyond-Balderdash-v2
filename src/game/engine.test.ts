@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame } from "./engine";
+import { applyAction, createGame, ROUND_INTRO_MS } from "./engine";
 import { REAL, type GameAction, type GameState } from "./types";
 import { viewFor } from "./view";
 
@@ -53,7 +53,7 @@ describe("lobby", () => {
     expect(s.phase).toBe("playing");
     expect(s.roundNumber).toBe(1);
     expect(s.currentRound?.phase).toBe("writing");
-    expect(s.currentRound?.phaseEndsAt).toBe(T0 + 60_000);
+    expect(s.currentRound?.phaseEndsAt).toBe(T0 + ROUND_INTRO_MS + 60_000);
   });
 });
 
@@ -94,9 +94,9 @@ describe("writing", () => {
 
   it("opens voting when the timer runs out, with whatever was submitted", () => {
     let s = act(started(), { type: "SUBMIT_DEFINITION", playerId: "p1", text: "lonely", now: T0 });
-    s = act(s, { type: "TICK", now: T0 + 59_999 });
+    s = act(s, { type: "TICK", now: T0 + ROUND_INTRO_MS + 59_999 });
     expect(s.currentRound!.phase).toBe("writing");
-    s = act(s, { type: "TICK", now: T0 + 60_000 });
+    s = act(s, { type: "TICK", now: T0 + ROUND_INTRO_MS + 60_000 });
     expect(s.currentRound!.phase).toBe("voting");
     expect(s.currentRound!.definitions).toHaveLength(2);
   });
@@ -130,6 +130,7 @@ describe("voting", () => {
     const view = viewFor(s, "p1");
     expect(view.round!.realDefinition).toBe(round.realDefinition);
     expect(view.round!.definitions.find((d) => d.id === real)!.votes).toEqual(["p0", "p3"]);
+    expect(s.log.at(-1)!.kind).toBe("reveal");
   });
 
   it("a changed vote replaces the old one", () => {
@@ -205,6 +206,13 @@ describe("rooms", () => {
     expect(s.hostId).toBe("a");
     expect(s.players.map((p) => p.name)).toEqual(["Sam Lee", "sam lee 2"]);
     expect(rejects(s, { type: "JOIN", playerId: "c", name: "   ", now: T0 })).toMatch(/name/);
+  });
+
+  it("joining again with a new name renames you", () => {
+    let s = join(join(empty(), "a", "Sam"), "b", "Kai");
+    s = join(s, "a", "Kai");
+    expect(s.players.map((p) => p.name)).toEqual(["Kai 2", "Kai"]);
+    expect(s.log.at(-1)!.text).toBe("Sam is now called Kai 2.");
   });
 
   it("rejoining keeps your seat and score", () => {

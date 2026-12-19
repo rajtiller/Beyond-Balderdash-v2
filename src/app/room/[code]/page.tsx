@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Game } from "@/components/Game";
+import { Game } from "@/components/game/Game";
 import { getSavedName, isValidCode, normalizeCode, saveName } from "@/components/identity";
 import { useRoom } from "@/components/useRoom";
 
@@ -16,12 +16,12 @@ export default function RoomPage() {
   if (!isValidCode(code)) return <Centered>That isn&apos;t a valid room code.</Centered>;
   if (name === null) return null; // reading the saved name
   if (!name) return <NameGate code={code} onDone={setName} />;
-  return <OnlineRoom code={code} name={name} />;
+  return <OnlineRoom code={code} name={name} onRename={setName} />;
 }
 
-function OnlineRoom({ code, name }: { code: string; name: string }) {
+function OnlineRoom({ code, name, onRename }: { code: string; name: string; onRename: (name: string) => void }) {
   const router = useRouter();
-  const { view, status, error, now, dispatch } = useRoom(code, name);
+  const { view, status, error, now, dispatch, join } = useRoom(code, name);
   const [inviteUrl, setInviteUrl] = useState("");
   useEffect(() => setInviteUrl(`${window.location.origin}/room/${code}`), [code]);
 
@@ -45,6 +45,11 @@ function OnlineRoom({ code, name }: { code: string; name: string }) {
       banner={banner}
       inviteUrl={inviteUrl}
       quitLabel="Leave"
+      onRename={(newName) => {
+        saveName(newName);
+        onRename(newName);
+        join(newName);
+      }}
       onQuit={() => {
         dispatch({ type: "LEAVE", playerId: view.viewerId, now: Date.now() });
         router.push("/");

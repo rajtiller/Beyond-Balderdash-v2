@@ -1,0 +1,164 @@
+"use client";
+
+import { useState } from "react";
+import { MAX_PLAYERS, MIN_PLAYERS } from "@/game/engine";
+import { MAX_NAME_LENGTH } from "@/game/types";
+import type { PlayerView } from "@/game/view";
+import { SettingsForm } from "../SettingsForm";
+import type { Dispatch } from "./shared";
+
+export function Lobby({
+  view,
+  dispatch,
+  inviteUrl,
+  onRename,
+}: {
+  view: PlayerView;
+  dispatch: Dispatch;
+  inviteUrl?: string;
+  onRename?: (name: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const me = view.viewerId;
+  const host = view.players.find((p) => p.id === view.hostId);
+  const present = view.players.filter((p) => p.isConnected).length;
+  const canStart = present >= MIN_PLAYERS;
+  const full = view.players.length >= MAX_PLAYERS;
+
+  const copy = async () => {
+    if (!inviteUrl) return;
+    try {
+      if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+        await navigator.share({ title: "Beyond Balderdash", text: `Join my game: room ${view.roomCode}`, url: inviteUrl });
+        return;
+      }
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Share sheet dismissed or clipboard blocked: the code is on screen anyway.
+    }
+  };
+
+  return (
+    <section className="animate-rise flex flex-col gap-4">
+      <div className="rounded-2xl border border-line bg-card p-5 text-center shadow-sm">
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">Room code</p>
+        <p className="mt-1 font-mono text-5xl font-bold tracking-[0.3em]">{view.roomCode}</p>
+        {inviteUrl && (
+          <button onClick={copy} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
+            {copied ? "Link copied!" : "Copy invite link"}
+          </button>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="mb-2 text-sm font-semibold">
+          Players <span className="font-normal text-muted">({view.players.length}/{MAX_PLAYERS})</span>
+        </h2>
+        <ul className="flex flex-col divide-y divide-line">
+          {view.players.map((p) => (
+            <li key={p.id} className={`flex items-center gap-2 py-2 ${p.isConnected ? "" : "opacity-50"}`}>
+              {p.id === me && onRename ? (
+                <NameEditor name={p.name} onRename={onRename} />
+              ) : (
+                <span className="flex-1 font-medium">{p.name}</span>
+              )}
+              {p.id === view.hostId && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">host</span>}
+              {view.isHost && p.id !== me && (
+                <button
+                  onClick={() => dispatch({ type: "REMOVE_PLAYER", playerId: me, targetId: p.id, now: Date.now() })}
+                  aria-label={`Remove ${p.name}`}
+                  className="rounded px-2 text-muted hover:bg-paper hover:text-red-600"
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {view.isHost && !full && (
+          <button onClick={() => dispatch({ type: "ADD_BOT", playerId: me })} className="mt-2 text-sm text-accent underline underline-offset-4">
+            + Add a bot
+          </button>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="mb-3 text-sm font-semibold">
+          Settings {!view.isHost && <span className="font-normal text-muted">(the host picks these)</span>}
+        </h2>
+        <SettingsForm
+          settings={view.settings}
+          disabled={!view.isHost}
+          onChange={(patch) => dispatch({ type: "UPDATE_SETTINGS", playerId: me, settings: patch })}
+        />
+      </div>
+
+      {view.isHost ? (
+        <div className="flex flex-col items-center gap-1">
+          <button
+            disabled={!canStart}
+            onClick={() => dispatch({ type: "START_GAME", playerId: me, now: Date.now() })}
+            className="rounded-xl bg-accent px-8 py-3 text-lg font-semibold text-white disabled:opacity-40"
+          >
+            Start game
+          </button>
+          {!canStart && (
+            <p className="text-sm text-muted">
+              You need at least {MIN_PLAYERS} players. Invite friends or add a bot.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-center text-sm text-muted">
+          {view.isSpectator ? "Watching." : `Waiting for ${host?.name ?? "the host"} to start…`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function NameEditor({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(name);
+  if (!editing) {
+    return (
+      <span className="flex flex-1 items-center gap-2 font-medium">
+        {name} <span className="text-muted">(you)</span>
+        <button
+          onClick={() => {
+            setValue(name);
+            setEditing(true);
+          }}
+          className="text-xs font-normal text-accent underline underline-offset-4"
+        >
+          Change name
+        </button>
+      </span>
+    );
+  }
+  return (
+    <form
+      className="flex flex-1 gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) onRename(value.trim());
+        setEditing(false);
+      }}
+    >
+      <input
+        autoFocus
+        value={value}
+        maxLength={MAX_NAME_LENGTH}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        aria-label="Your name"
+        className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1 outline-accent"
+      />
+      <button disabled={!value.trim()} className="rounded-lg bg-accent px-3 text-sm font-semibold text-white disabled:opacity-40">
+        Save
+      </button>
+    </form>
+  );
+}

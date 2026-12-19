@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Game } from "@/components/Game";
+import { useMemo, useState } from "react";
+import { Game } from "@/components/game/Game";
 import { Setup, type SetupResult } from "@/components/Setup";
 import { BOT_NAMES } from "@/game/bots";
 import { useLocalGame } from "@/components/useLocalGame";
@@ -40,13 +40,15 @@ export default function PracticePage() {
 function LocalGame({ initial, onQuit }: { initial: GameState; onQuit: () => void }) {
   const { state, dispatch, error, now } = useLocalGame(initial);
   const [viewerId, setViewerId] = useState(HUMAN_ID);
+  const view = useMemo(() => viewFor(state, viewerId), [state, viewerId]);
   return (
     <Game
-      view={viewFor(state, viewerId)}
+      view={view}
       dispatch={dispatch}
       now={now}
       error={error}
       onQuit={onQuit}
+      onRename={(name) => dispatch({ type: "JOIN", playerId: viewerId, name, now: Date.now() })}
       viewAs={{ options: state.players.map((p) => ({ id: p.id, name: p.name })), onChange: setViewerId }}
     />
   );

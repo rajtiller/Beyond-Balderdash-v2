@@ -24,12 +24,97 @@
   }
 }
 
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-40px - var(--i, 0) * 12px)) rotate(calc((var(--i, 0) - 2) * 2deg)) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes flip {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateX(-80deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes intro {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  20%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes podium {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .animate-rise {
   animation: rise 0.35s ease-out both;
 }
+.animate-deal {
+  animation: deal 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.animate-flip {
+  animation: flip 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  transform-origin: top;
+}
+.animate-pop {
+  animation: pop 0.35s ease-out both;
+}
+.animate-intro {
+  animation: intro 2.5s ease-in-out both;
+}
+.animate-podium {
+  animation: podium 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise {
+  .animate-rise,
+  .animate-deal,
+  .animate-flip,
+  .animate-pop,
+  .animate-intro,
+  .animate-podium {
     animation: none;
   }
 }

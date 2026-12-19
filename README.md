@@ -2,7 +2,7 @@
 
 A real-time multiplayer web version of Beyond Balderdash: everyone sees an obscure word, privately writes a fake definition, then votes on which definition is real. No talking, no texting: submissions and votes happen privately in the app.
 
-**Status: Phase 2.** Online rooms work: create a room, share the 4-letter code or link, and play from any phone or laptop. You can also practice alone against bots.
+**Status: Phase 3.** Online rooms work: create a room, share the 4-letter code or link, and play from any phone or laptop. You can also practice alone against bots. Rounds have an intro card, voting cards deal in, the reveal turns cards over one by one, scores count up, and there are sound effects (with a mute button).
 
 ## Run it locally
 
@@ -45,7 +45,7 @@ npm test
 1. **Lobby.** Someone creates a room and becomes the host. Others join with the code or the invite link. The host picks the number of rounds, timer lengths and word categories, can add bots to fill seats, and starts the game. Rooms hold 3–8 players; anyone past 8 watches as a spectator.
 2. **Writing.** A word is shown with its category and a countdown. Each player privately writes a definition (up to 160 characters) and can edit it until the phase ends. Everyone sees *who* has submitted, never *what*.
 3. **Voting.** As soon as everyone has submitted, or the timer runs out, all definitions plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes.
-4. **Reveal.** The real definition is shown along with who wrote each fake and who voted for what.
+4. **Reveal.** Cards turn over one at a time: the fakes first, from the fewest votes to the most, showing who wrote each and who it fooled. The real definition comes last. Scores stay hidden (in the player list and the game log) until it's revealed, then count up, with ▲/▼ for players who moved.
 
 **Scoring:** +2 for voting for the real definition, +1 for each other player who votes for your fake.
 
@@ -67,18 +67,20 @@ src/game/         Pure, framework-free game logic, shared by server and browser
   rng.ts          Seeded RNG: a game replays identically from its seed + actions
   engine.test.ts  Rules and room tests (vitest)
 src/app/          Pages: home (create/join), /room/[code], /practice
-src/components/   Screens, plus useRoom (online) and useLocalGame (practice)
+src/components/   useRoom (online), useLocalGame (practice), settings, identity
+  game/           One file per screen (Lobby, Writing, Voting, Reveal, GameOver),
+                  plus the reveal sequence, sound effects and shared pieces
 ```
 
 - **Server-authoritative.** The room server runs the same reducer the tests cover. Clients send intentions ("vote for d3"); the server decides who sent it and when, applies it, and saves the result, so a room survives a server restart.
 - **Privacy is enforced by data, not CSS.** Each connection receives only `viewFor(state, itsPlayerId)`: other players' definitions stay off the wire until voting, and authors and votes until the reveal.
 - **Identity without accounts.** Each browser keeps a random secret in local storage. The server derives your public player id from a hash of it, so seeing someone's id in the player list doesn't let you take their seat.
+- **The reveal is paced on each device.** The server scores the round at once; screens play the reveal from that, so a slow phone never holds up the room. The writing timer includes a 2.5s allowance for the round intro.
 - **Timers follow the server's clock.** Deadlines are server timestamps; each client corrects for its own clock offset, so countdowns agree across devices.
 
 Tech: Next.js 15, React 19, TypeScript, Tailwind CSS 4, PartyKit, Vitest. shadcn/ui and Zustand from the original plan aren't needed yet.
 
 ## Roadmap
 
-- **Phase 3 – Polish:** shuffle and score animations, sound, a nicer reveal sequence, rename yourself in the lobby.
 - **Phase 4 – Content:** 200–500 words, custom word packs, alternate scoring (e.g. a bonus for writing a definition close to the real one).
 - Room cleanup: rooms are kept in PartyKit storage indefinitely; expire idle ones.

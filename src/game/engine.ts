@@ -8,6 +8,7 @@ import {
   type Definition,
   type GameAction,
   type GameState,
+  type LogEntry,
   type Player,
   type Round,
   type RoundResult,
@@ -18,6 +19,8 @@ import { WORDS } from "./words";
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
+/** Added to the writing timer so the "Round N" intro doesn't eat into writing time. */
+export const ROUND_INTRO_MS = 2500;
 const LOG_LIMIT = 150;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -113,6 +116,8 @@ function join(state: GameState, playerId: string, rawName: string): ActionResult
       ),
     };
     if (!existing.isConnected) next = addLog(next, `${existing.name} is back.`);
+    const renamed = findPlayer(next, playerId)!.name;
+    if (renamed !== existing.name) next = addLog(next, `${existing.name} is now called ${renamed}.`);
   } else {
     if (state.players.length >= MAX_PLAYERS) return fail("The room is full.");
     const player: Player = { id: playerId, name: uniqueName(state, name), score: 0, isConnected: true, isBot: false };
@@ -321,7 +326,7 @@ function beginRound(state: GameState, now: number): GameState {
     category: entry.category,
     realDefinition: entry.definition,
     phase: "writing",
-    phaseEndsAt: now + state.settings.definitionTimer * 1000,
+    phaseEndsAt: now + ROUND_INTRO_MS + state.settings.definitionTimer * 1000,
     submissions: {},
     definitions: [],
     votes: {},
@@ -395,6 +400,7 @@ function revealRound(state: GameState): GameState {
     next,
     `The real meaning of “${round.word}”: ${round.realDefinition} ` +
       (finders.length ? `Found by ${finders.join(", ")}.` : "Nobody found it!"),
+    "reveal",
   );
 }
 
@@ -417,9 +423,10 @@ function withRound(state: GameState, round: Round): GameState {
   return { ...state, currentRound: round };
 }
 
-function addLog(state: GameState, text: string): GameState {
+function addLog(state: GameState, text: string, kind?: LogEntry["kind"]): GameState {
   const seq = (state.log.at(-1)?.seq ?? 0) + 1;
+  const entry: LogEntry = kind ? { seq, round: state.roundNumber, text, kind } : { seq, round: state.roundNumber, text };
   // Bounded, so long-lived rooms stay small to store and send.
-  const log = [...state.log, { seq, round: state.roundNumber, text }].slice(-LOG_LIMIT);
+  const log = [...state.log, entry].slice(-LOG_LIMIT);
   return { ...state, log };
 }
