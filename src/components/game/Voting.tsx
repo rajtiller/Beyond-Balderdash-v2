@@ -31,7 +31,7 @@ export function Voting({ view, dispatch, now }: { view: PlayerView; dispatch: Di
                     ? "border-accent bg-accent-soft ring-2 ring-accent"
                     : d.isMine
                       ? "cursor-not-allowed border-dashed border-line bg-paper text-muted"
-                      : "border-line bg-card shadow-sm hover:border-accent"
+                      : "border-line bg-card shadow-sm hover:border-accent hover:bg-accent-soft/40"
                 }`}
               >
                 <span

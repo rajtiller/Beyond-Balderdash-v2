@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, createGame, ROUND_INTRO_MS, SCORING_PRESETS } from "./engine";
+import { applyAction, createGame, ROUND_INTRO_MS, SCORING_PRESETS, VOTE_GRACE_MS } from "./engine";
 import { parsePack } from "./packs";
 import { CATEGORY_INFO, WORDS } from "./words";
 import { BUILT_IN_CATEGORIES } from "./types";
@@ -123,9 +123,14 @@ describe("voting", () => {
     s = act(s, { type: "VOTE", playerId: "p2", definitionId: defBy(s, "p0"), now: T0 + 2 });
     expect(s.currentRound!.phase).toBe("voting");
     s = act(s, { type: "VOTE", playerId: "p3", definitionId: real, now: T0 + 2 });
+    // Everyone has voted: voting closes after a short pause, without a "Time's up".
+    expect(s.currentRound!.phase).toBe("voting");
+    expect(s.currentRound!.phaseEndsAt).toBe(T0 + 2 + VOTE_GRACE_MS);
+    s = act(s, { type: "TICK", now: T0 + 2 + VOTE_GRACE_MS });
 
     const round = s.currentRound!;
     expect(round.phase).toBe("reveal");
+    expect(s.log.some((e) => e.text === "Time's up.")).toBe(false);
     expect(round.results!.p0).toEqual({ delta: 4, foundReal: true, fooled: 2, bestBluff: true, knewIt: false });
     expect(round.results!.p1).toEqual({ delta: 0, foundReal: false, fooled: 0, bestBluff: false, knewIt: false });
     expect(round.results!.p3).toEqual({ delta: 2, foundReal: true, fooled: 0, bestBluff: false, knewIt: false });
@@ -135,6 +140,27 @@ describe("voting", () => {
     expect(view.round!.realDefinition).toBe(round.realDefinition);
     expect(view.round!.definitions.find((d) => d.id === real)!.votes).toEqual(["p0", "p3"]);
     expect(s.log.at(-1)!.kind).toBe("reveal");
+  });
+
+  it("moves on by itself after the reveal, unless the host holds it", () => {
+    let s = allSubmit(started(3, 2));
+    s = act(s, { type: "SKIP_PHASE", playerId: "p0", now: T0 });
+    const endsAt = s.currentRound!.phaseEndsAt!;
+    // The reveal's own length, plus the default 20 seconds.
+    expect(endsAt).toBeGreaterThan(T0 + 20_000);
+    expect(act(s, { type: "TICK", now: endsAt - 1 }).currentRound!.phase).toBe("reveal");
+    expect(act(s, { type: "TICK", now: endsAt }).roundNumber).toBe(2);
+
+    expect(rejects(s, { type: "HOLD", playerId: "p1" })).toMatch(/host/);
+    const held = act(s, { type: "HOLD", playerId: "p0" });
+    expect(held.currentRound!.phaseEndsAt).toBeNull();
+    expect(act(held, { type: "TICK", now: endsAt + 60_000 }).roundNumber).toBe(1);
+    expect(act(held, { type: "NEXT_ROUND", playerId: "p0", now: endsAt }).roundNumber).toBe(2);
+
+    // With the timer off, only the host moves on.
+    let manual = act(newGame(3), { type: "UPDATE_SETTINGS", playerId: "p0", settings: { nextRoundTimer: 0 } });
+    manual = act(allSubmit(act(manual, { type: "START_GAME", playerId: "p0", now: T0 })), { type: "SKIP_PHASE", playerId: "p0", now: T0 });
+    expect(manual.currentRound!.phaseEndsAt).toBeNull();
   });
 
   it("a changed vote replaces the old one", () => {
@@ -449,6 +475,7 @@ describe("scoring options", () => {
     s = act(s, { type: "VOTE", playerId: "p1", definitionId: defBy(s, "p2"), now: T0 });
     s = act(s, { type: "VOTE", playerId: "p2", definitionId: realId(s), now: T0 });
     s = act(s, { type: "VOTE", playerId: "p3", definitionId: realId(s), now: T0 });
+    s = act(s, { type: "TICK", now: T0 + VOTE_GRACE_MS });
     const r = s.currentRound!.results!;
     // Bluffer's game: 1 for finding, 2 per player fooled, +2 best bluff.
     expect(r.p1).toMatchObject({ fooled: 1, bestBluff: true, delta: 4 });
@@ -460,6 +487,7 @@ describe("scoring options", () => {
     let s = act(newGame(3), { type: "UPDATE_SETTINGS", playerId: "p0", settings: { bestBluffBonus: 3 } });
     s = allSubmit(act(s, { type: "START_GAME", playerId: "p0", now: T0 }));
     for (const id of ["p0", "p1", "p2"]) s = act(s, { type: "VOTE", playerId: id, definitionId: realId(s), now: T0 });
+    s = act(s, { type: "TICK", now: T0 + VOTE_GRACE_MS });
     expect(Object.values(s.currentRound!.results!).some((r) => r.bestBluff)).toBe(false);
   });
 });

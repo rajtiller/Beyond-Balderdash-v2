@@ -3,6 +3,9 @@ import { viewFor, type PlayerView } from "./view";
 import { nextRandom, seedFromString } from "./rng";
 import type { Category, WordKind } from "./types";
 import { DECOYS, PROMPT_DECOYS, inventInitials } from "./words";
+import { bluff } from "./bluffs";
+
+const WORD_KINDS = Object.keys(DECOYS) as WordKind[];
 
 export const BOT_NAMES = ["Ada", "Basil", "Cleo", "Dmitri", "Esme", "Felix", "Greta"];
 
@@ -103,7 +106,12 @@ export class BotScheduler {
 /** A fake answer that fits the prompt's category (and, for words, its part of speech). */
 function decoyFor(type: Category, kind: WordKind | null, prompt: string, n: number): string {
   if (type === "initials") return inventInitials(prompt, n);
-  // House words have no part of speech: draw from every word decoy.
-  const pool = type === "words" ? (kind ? DECOYS[kind] : Object.values(DECOYS).flat()) : PROMPT_DECOYS[type];
-  return pool[n % pool.length];
+  // House prompts have no part of speech: any kind of definition will do.
+  const key = type === "words" ? (kind ?? WORD_KINDS[n % WORD_KINDS.length]) : type;
+  // Mostly built from parts, so they rarely repeat; sometimes a hand-written one.
+  if (n % 4 === 0) {
+    const pool = type === "words" ? DECOYS[key as WordKind] : PROMPT_DECOYS[type];
+    return pool[Math.floor(n / 4) % pool.length];
+  }
+  return bluff(key, Math.floor(n / 4) * 3 + (n % 4));
 }

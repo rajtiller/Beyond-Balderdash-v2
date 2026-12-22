@@ -13,6 +13,7 @@ export const CLIENT_ACTION_TYPES = [
   "VOTE",
   "SKIP_PHASE",
   "NEXT_ROUND",
+  "HOLD",
   "REMATCH",
 ] as const satisfies readonly GameAction["type"][];
 

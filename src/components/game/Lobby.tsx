@@ -62,7 +62,7 @@ export function Lobby({
         </h2>
         <ul className="flex flex-col divide-y divide-line">
           {view.players.map((p) => (
-            <li key={p.id} className={`flex items-center gap-2 py-2 ${p.isConnected ? "" : "opacity-50"}`}>
+            <li key={p.id} className={`animate-rise flex items-center gap-2 py-2 ${p.isConnected ? "" : "opacity-50"}`}>
               {p.id === me && onRename ? (
                 <NameEditor name={p.name} onRename={onRename} />
               ) : (
@@ -125,7 +125,7 @@ export function Lobby({
           </button>
           {!canStart && (
             <p className="text-center text-sm text-muted">
-              You need at least {MIN_PLAYERS} players. Invite friends or add a bot.
+              {MIN_PLAYERS - present === 1 ? "Add 1 more player or bot to start." : `Add ${MIN_PLAYERS - present} more players or bots to start.`}
             </p>
           )}
         </div>

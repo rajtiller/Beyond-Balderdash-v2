@@ -103,6 +103,8 @@ export interface Settings {
   pointsPerVoteReceived: number;
   /** Extra points for whoever fooled the most players in a round (0 = off). */
   bestBluffBonus: number;
+  /** Seconds after the reveal before the next round starts on its own. 0 = wait for the host. */
+  nextRoundTimer: number;
   wordSource: WordSource;
 }
 
@@ -151,6 +153,8 @@ export type GameAction =
   | { type: "SKIP_PHASE"; playerId: string; now: number }
   /** Host: from reveal, start the next round (or finish the game). */
   | { type: "NEXT_ROUND"; playerId: string; now: number }
+  /** Host, during the reveal: stop the next round from starting on its own. */
+  | { type: "HOLD"; playerId: string }
   /** Host: from game over, reset scores and return to the lobby. */
   | { type: "REMATCH"; playerId: string }
   | { type: "SET_CONNECTED"; playerId: string; isConnected: boolean; now: number };

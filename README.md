@@ -45,8 +45,8 @@ Two free services: **Cloudflare** runs the game server (a Worker with one Durabl
 
 1. **Lobby.** Someone creates a room and becomes the host. Others join with the code or the invite link. The host picks the number of rounds, timer lengths and categories, can add bots to fill seats, and starts the game. Rooms hold 3–8 players; anyone past 8 watches as a spectator.
 2. **Writing.** A prompt is shown with its category, its question and a countdown. Each player privately writes a fake answer (up to 160 characters) and can edit it until the phase ends. Everyone sees *who* has submitted, never *what*.
-3. **Voting.** As soon as everyone has submitted, or the timer runs out, all the answers plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes.
-4. **Reveal.** Cards turn over one at a time: the fakes first, from the fewest votes to the most, showing who wrote each and who it fooled. The real answer comes last. Scores stay hidden (in the player list and the game log) until it's revealed, then count up, with ▲/▼ for players who moved.
+3. **Voting.** As soon as everyone has submitted, or the timer runs out, all the answers plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes. Once everyone has voted, voting closes after a 1.5s pause, so the last vote can be seen landing.
+4. **Reveal.** Cards turn over one at a time: the fakes first, from the fewest votes to the most, showing who wrote each and who it fooled. The real answer comes last. Scores stay hidden (in the player list and the game log) until it's revealed, then count up, with ▲/▼ for players who moved. The next round starts by itself after a countdown (10, 20 or 30 seconds, or off), which the host can hold or skip.
 
 **Scoring:** the host picks a preset or sets each value:
 
@@ -113,6 +113,7 @@ src/components/   useRoom (online), useLocalGame (practice), settings, identity
 - **Server-authoritative.** The room server runs the same reducer the tests cover. Clients send intentions ("vote for d3"); the server decides who sent it and when, applies it, and saves the result, so a room survives a server restart.
 - **Privacy is enforced by data, not CSS.** Each connection receives only `viewFor(state, itsPlayerId)`: other players' answers stay off the wire until voting, and authors and votes until the reveal.
 - **Identity without accounts.** Each browser keeps a random secret in local storage. The server derives your public player id from a hash of it, so seeing someone's id in the player list doesn't let you take their seat.
+- **Bots' fakes** are built from parts (`src/game/bluffs.ts`), so they rarely repeat in a game.
 - **The reveal is paced on each device.** The server scores the round at once; screens play the reveal from that, so a slow phone never holds up the room. The writing timer includes a 2.5s allowance for the round intro.
 - **Timers follow the server's clock.** Deadlines are server timestamps; each client corrects for its own clock offset, so countdowns agree across devices.
 

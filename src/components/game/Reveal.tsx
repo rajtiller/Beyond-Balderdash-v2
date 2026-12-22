@@ -11,11 +11,14 @@ export function Reveal({
   dispatch,
   nameOf,
   sequence,
+  now,
 }: {
   view: PlayerView;
   dispatch: Dispatch;
   nameOf: (id: string) => string;
   sequence: RevealSequence;
+  /** Server time, for the countdown to the next round. */
+  now: number;
 }) {
   const round = view.round!;
   const mine = round.results?.[view.viewerId];
@@ -53,6 +56,11 @@ export function Reveal({
 
       {done && (
         <>
+          {nobodyFound(view) && (
+            <p className="animate-pop rounded-xl border-2 border-dashed border-accent px-4 py-3 text-center font-display text-xl font-bold text-accent">
+              🎭 Nobody found the real one! The bluffers win this round.
+            </p>
+          )}
           {mine && (
             <p className="animate-rise rounded-xl bg-accent-soft px-4 py-3 text-center font-semibold text-accent">
               {mine.knewIt ? "You knew it! " : mine.foundReal ? "You found it! " : "You didn't find it. "}
@@ -62,16 +70,7 @@ export function Reveal({
             </p>
           )}
           <Standings view={view} animate />
-          {view.isHost ? (
-            <button
-              onClick={() => dispatch({ type: "NEXT_ROUND", playerId: view.viewerId, now: Date.now() })}
-              className="animate-rise self-center rounded-xl bg-accent px-6 py-3 font-semibold text-white"
-            >
-              {last ? "See final scores" : "Next round"}
-            </button>
-          ) : (
-            <p className="text-center text-sm text-muted">Waiting for the host…</p>
-          )}
+          <NextRound view={view} dispatch={dispatch} now={now} last={last} />
         </>
       )}
     </section>
@@ -171,5 +170,44 @@ function ScoreRow(props: { place: number; name: string; mine: boolean; from: num
       <td className="px-3 py-2 text-right tabular-nums text-real">{props.delta > 0 && <span className="animate-pop inline-block">+{props.delta}</span>}</td>
       <td className="w-12 px-3 py-2 text-right font-semibold tabular-nums">{score}</td>
     </tr>
+  );
+}
+
+function nobodyFound(view: PlayerView): boolean {
+  const results = Object.values(view.round?.results ?? {});
+  return results.length > 0 && !results.some((r) => r.foundReal);
+}
+
+/** A countdown to the next round (the host can hold it or skip it), or the host's button. */
+function NextRound({ view, dispatch, now, last }: { view: PlayerView; dispatch: Dispatch; now: number; last: boolean }) {
+  const endsAt = view.round?.phaseEndsAt ?? null;
+  const next = last ? "Final scores" : "Next round";
+  const go = () => dispatch({ type: "NEXT_ROUND", playerId: view.viewerId, now: Date.now() });
+  const seconds = endsAt === null ? null : Math.max(0, Math.ceil((endsAt - now) / 1000));
+  return (
+    <div className="animate-rise flex flex-col items-center gap-2">
+      {seconds !== null && (
+        <p className="text-sm text-muted tabular-nums" role="timer">
+          {next} in {seconds}s
+        </p>
+      )}
+      {view.isHost ? (
+        <div className="flex items-center gap-3">
+          <button onClick={go} className="rounded-xl bg-accent px-6 py-3 font-semibold text-white">
+            {last ? "See final scores" : seconds !== null ? "Next round now" : "Next round"}
+          </button>
+          {seconds !== null && (
+            <button
+              onClick={() => dispatch({ type: "HOLD", playerId: view.viewerId })}
+              className="rounded-xl border border-line px-4 py-3 text-sm text-muted hover:text-ink"
+            >
+              Wait
+            </button>
+          )}
+        </div>
+      ) : (
+        seconds === null && <p className="text-center text-sm text-muted">Waiting for the host…</p>
+      )}
+    </div>
   );
 }

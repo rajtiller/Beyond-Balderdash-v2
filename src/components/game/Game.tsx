@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlayerView } from "@/game/view";
 import { CATEGORY_INFO } from "@/game/words";
 import { GameOver } from "./GameOver";
@@ -49,6 +49,7 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
   // Only when a new error arrives; the stage is read at that moment.
   useEffect(() => setShownError(error ? { message: error, stage } : null), [error]);
   const errorText = shownError && shownError.stage === stage ? shownError.message : null;
+  const arrivals = useArrivals(view);
   // The writing deadline includes a short intro; while it lasts, show the round card.
   const introEndsAt =
     view.round?.phase === "writing" && view.round.phaseEndsAt ? view.round.phaseEndsAt - view.settings.definitionTimer * 1000 : 0;
@@ -71,7 +72,7 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
             <Writing key={view.viewerId} view={view} dispatch={dispatch} now={now} />
           )}
           {phase === "voting" && <Voting view={view} dispatch={dispatch} now={now} />}
-          {phase === "reveal" && reveal && <Reveal view={view} dispatch={dispatch} nameOf={nameOf} sequence={reveal} />}
+          {phase === "reveal" && reveal && <Reveal view={view} dispatch={dispatch} nameOf={nameOf} sequence={reveal} now={now} />}
           {phase === "gameover" && <GameOver view={view} dispatch={dispatch} />}
         </div>
       </main>
@@ -79,6 +80,14 @@ export function Game({ view, dispatch, now, error, onQuit, quitLabel = "New game
         <Log view={view} hideReveal={revealing} />
       </aside>
       {now < introEndsAt && <RoundIntro view={view} />}
+      {arrivals && !errorText && (
+        <div
+          role="status"
+          className="animate-pop fixed inset-x-4 top-4 z-30 mx-auto max-w-xs rounded-full bg-ink px-4 py-2 text-center text-sm text-white shadow-lg"
+        >
+          {arrivals}
+        </div>
+      )}
       {errorText && (
         <div role="alert" className="fixed inset-x-4 bottom-4 z-30 mx-auto max-w-sm rounded-xl bg-ink px-4 py-3 text-center text-sm text-white shadow-lg">
           {errorText}
@@ -103,4 +112,35 @@ function RoundIntro({ view }: { view: PlayerView }) {
       </div>
     </div>
   );
+}
+
+/** "Alex joined", "Sam left", "Jo is back": a short note when the room changes. */
+function useArrivals(view: PlayerView): string | null {
+  const [note, setNote] = useState<string | null>(null);
+  const seen = useRef<Map<string, { name: string; on: boolean }> | null>(null);
+  const key = view.players.map((p) => `${p.id}:${p.isConnected ? 1 : 0}`).join(",");
+
+  useEffect(() => {
+    const now = new Map(view.players.map((p) => [p.id, { name: p.name, on: p.isConnected }]));
+    const before = seen.current;
+    seen.current = now;
+    if (!before) return; // the room as it was when we arrived
+    const notes: string[] = [];
+    for (const p of view.players) {
+      if (p.id === view.viewerId) continue;
+      if (!before.has(p.id)) notes.push(`${p.name} joined`);
+      else if (p.isConnected && !before.get(p.id)!.on) notes.push(`${p.name} is back`);
+      else if (!p.isConnected && before.get(p.id)!.on) notes.push(`${p.name} left`);
+    }
+    for (const [id, p] of before) {
+      if (!now.has(id) && id !== view.viewerId) notes.push(`${p.name} left`);
+    }
+    if (notes.length === 0) return;
+    setNote(notes.join(" · "));
+    const t = setTimeout(() => setNote(null), 3000);
+    return () => clearTimeout(t);
+    // The key captures every change that matters; the view object itself changes constantly.
+  }, [key]);
+
+  return note;
 }

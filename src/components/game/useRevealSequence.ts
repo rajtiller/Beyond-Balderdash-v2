@@ -14,10 +14,12 @@ export interface RevealSequence {
   skip: () => void;
 }
 
-const FIRST_DELAY_MS = 700;
-const FAKE_MS = 1100;
-const FAKE_WITH_VOTES_MS = 1600;
-const REAL_MS = 1500;
+import {
+  REVEAL_FAKE_MS as FAKE_MS,
+  REVEAL_FAKE_WITH_VOTES_MS as FAKE_WITH_VOTES_MS,
+  REVEAL_FIRST_DELAY_MS as FIRST_DELAY_MS,
+  REVEAL_REAL_MS as REAL_MS,
+} from "@/game/pacing";
 
 /**
  * Plays the reveal one card at a time, on each device. The server has already

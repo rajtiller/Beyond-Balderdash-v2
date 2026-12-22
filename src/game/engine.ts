@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { normalizeDefinition, parsePack } from "./packs";
 import { wordPool } from "./words";
+import { revealDurationMs } from "./pacing";
 
 export { wordPool };
 
@@ -24,6 +25,8 @@ export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
 /** Added to the writing timer so the "Round N" intro doesn't eat into writing time. */
 export const ROUND_INTRO_MS = 2500;
+/** Once everyone has voted, voting stays open this long, so the last voter sees their pick land before the reveal. */
+export const VOTE_GRACE_MS = 1500;
 const LOG_LIMIT = 150;
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -34,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pointsForFindingReal: 2,
   pointsPerVoteReceived: 1,
   bestBluffBonus: 0,
+  nextRoundTimer: 20,
   wordSource: "builtin",
 };
 
@@ -105,6 +109,8 @@ export function applyAction(state: GameState, action: GameAction): ActionResult 
       return skipPhase(state, action.playerId, action.now);
     case "NEXT_ROUND":
       return nextRound(state, action.playerId, action.now);
+    case "HOLD":
+      return hold(state, action.playerId);
     case "REMATCH":
       return rematch(state, action.playerId);
     case "SET_CONNECTED":
@@ -186,6 +192,7 @@ function updateSettings(state: GameState, hostId: string, patch: Partial<Setting
     pointsForFindingReal: clampInt(s.pointsForFindingReal, 0, 10),
     pointsPerVoteReceived: clampInt(s.pointsPerVoteReceived, 0, 10),
     bestBluffBonus: clampInt(s.bestBluffBonus, 0, 10),
+    nextRoundTimer: clampInt(s.nextRoundTimer ?? 0, 0, 120),
     wordSource: (["builtin", "mixed", "house"] as const).includes(s.wordSource) ? s.wordSource : "builtin",
   };
   return ok({ ...state, settings });
@@ -301,7 +308,17 @@ export function tick(state: GameState, now: number): GameState {
   const round = state.currentRound;
   if (state.phase !== "playing" || !round || round.phaseEndsAt === null) return state;
   if (now < round.phaseEndsAt) return state;
-  return endPhase(addLog(state, "Time's up."), now);
+  if (round.phase === "reveal") return advanceRound(state, now);
+  // After everyone voted, the deadline is just the short grace period: nobody ran out of time.
+  return endPhase(everyoneDone(state) ? state : addLog(state, "Time's up."), now);
+}
+
+function hold(state: GameState, playerId: string): ActionResult {
+  if (playerId !== state.hostId) return fail("Only the host can do that.");
+  const round = state.currentRound;
+  if (state.phase !== "playing" || round?.phase !== "reveal") return fail("There's no round to hold.");
+  if (round.phaseEndsAt === null) return ok(state);
+  return ok(addLog(withRound(state, { ...round, phaseEndsAt: null }), "The host is holding the next round."));
 }
 
 function skipPhase(state: GameState, playerId: string, now: number): ActionResult {
@@ -314,12 +331,17 @@ function skipPhase(state: GameState, playerId: string, now: number): ActionResul
 function nextRound(state: GameState, playerId: string, now: number): ActionResult {
   if (playerId !== state.hostId) return fail("Only the host can move on.");
   if (state.phase !== "playing" || state.currentRound?.phase !== "reveal") return fail("Finish this round first.");
+  return ok(advanceRound(state, now));
+}
+
+/** From the reveal: the next round, or game over after the last one. */
+function advanceRound(state: GameState, now: number): GameState {
   if (state.roundNumber >= state.settings.totalRounds) {
     const best = Math.max(...state.players.map((p) => p.score));
     const winners = state.players.filter((p) => p.score === best).map((p) => p.name);
-    return ok(addLog({ ...state, phase: "gameover" }, `Game over. Winner: ${winners.join(" & ")} with ${best} points.`));
+    return addLog({ ...state, phase: "gameover" }, `Game over. Winner: ${winners.join(" & ")} with ${best} points.`);
   }
-  return ok(beginRound(state, now));
+  return beginRound(state, now);
 }
 
 function rematch(state: GameState, playerId: string): ActionResult {
@@ -402,14 +424,22 @@ function beginRound(state: GameState, now: number): GameState {
 function advanceIfComplete(state: GameState, now: number): GameState {
   const round = state.currentRound;
   if (state.phase !== "playing" || !round || round.phase === "reveal") return state;
+  if (!everyoneDone(state)) return state;
+  if (round.phase === "writing") return openVoting(state, now);
+  // Voting: close shortly, rather than the instant the last vote lands.
+  const endsAt = Math.min(round.phaseEndsAt ?? Infinity, now + VOTE_GRACE_MS);
+  return endsAt === round.phaseEndsAt ? state : withRound(state, { ...round, phaseEndsAt: endsAt });
+}
+
+function everyoneDone(state: GameState): boolean {
+  const round = state.currentRound!;
   const waitingOn = round.phase === "writing" ? round.submissions : round.votes;
-  const everyoneDone = state.players.filter((p) => p.isConnected).every((p) => p.id in waitingOn);
-  return everyoneDone ? endPhase(state, now) : state;
+  return state.players.filter((p) => p.isConnected).every((p) => p.id in waitingOn);
 }
 
 function endPhase(state: GameState, now: number): GameState {
   const round = state.currentRound!;
-  return round.phase === "writing" ? openVoting(state, now) : revealRound(state);
+  return round.phase === "writing" ? openVoting(state, now) : revealRound(state, now);
 }
 
 function openVoting(state: GameState, now: number): GameState {
@@ -432,7 +462,7 @@ function openVoting(state: GameState, now: number): GameState {
   return addLog(next, `Voting is open: ${definitions.length} answers.`);
 }
 
-function revealRound(state: GameState): GameState {
+function revealRound(state: GameState, now: number): GameState {
   const round = state.currentRound!;
   const { pointsForFindingReal, pointsPerVoteReceived, bestBluffBonus } = state.settings;
 
@@ -475,7 +505,10 @@ function revealRound(state: GameState): GameState {
 
   const players = state.players.map((p) => ({ ...p, score: p.score + results[p.id].delta }));
   const finders = state.players.filter((p) => results[p.id].foundReal).map((p) => p.name);
-  const next = withRound({ ...state, players }, { ...round, phase: "reveal", phaseEndsAt: null, definitions, results });
+  // Optionally move on by itself, once everyone has had time to watch the reveal.
+  const auto = state.settings.nextRoundTimer ?? 0;
+  const phaseEndsAt = auto > 0 ? now + revealDurationMs(definitions) + auto * 1000 : null;
+  const next = withRound({ ...state, players }, { ...round, phase: "reveal", phaseEndsAt, definitions, results });
   return addLog(
     next,
     `The real answer for “${round.word}”: ${round.realDefinition} ` +
