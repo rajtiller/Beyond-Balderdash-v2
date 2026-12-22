@@ -43,7 +43,7 @@ Two free services: **Cloudflare** runs the game server (a Worker with one Durabl
 
 ## How to play
 
-1. **Lobby.** Someone creates a room and becomes the host. Others join with the code or the invite link. The host picks the number of rounds, timer lengths and categories, can add bots to fill seats, and starts the game. Rooms hold 3–8 players; anyone past 8 watches as a spectator.
+1. **Lobby.** Someone creates a room and becomes the host. Others join by scanning the QR code in the lobby, typing the room code or opening the invite link. The host picks the number of rounds, timer lengths and categories, can add bots to fill seats, and starts the game. Rooms hold 3–8 players; anyone past 8 watches as a spectator.
 2. **Writing.** A prompt is shown with its category, its question and a countdown. Each player privately writes a fake answer (up to 160 characters) and can edit it until the phase ends. Everyone sees *who* has submitted, never *what*.
 3. **Voting.** As soon as everyone has submitted, or the timer runs out, all the answers plus the real one are shuffled and shown anonymously. Players vote privately for the one they think is real. You can't vote for your own, and you can change your vote until voting closes. Once everyone has voted, voting closes after a 1.5s pause, so the last vote can be seen landing.
 4. **Reveal.** Cards turn over one at a time: the fakes first, from the fewest votes to the most, showing who wrote each and who it fooled. The real answer comes last. Scores stay hidden (in the player list and the game log) until it's revealed, then count up, with ▲/▼ for players who moved. The next round starts by itself after a countdown (10, 20 or 30 seconds, or off), which the host can hold or skip.
