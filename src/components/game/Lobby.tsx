@@ -1,5 +1,6 @@
 "use client";
 
+import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@/game/engine";
 import { MAX_NAME_LENGTH } from "@/game/types";
@@ -47,12 +48,16 @@ export function Lobby({
         <p className="text-xs font-semibold uppercase tracking-widest text-muted">Room code</p>
         <p className="mt-1 font-mono text-5xl font-bold tracking-[0.3em]">{view.roomCode}</p>
         {inviteUrl && (
-          <button onClick={copy} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
-            {copied ? "Link copied!" : "Copy invite link"}
-          </button>
+          <>
+            <QRCodeSVG value={inviteUrl} size={160} marginSize={4} title={`QR code to join room ${view.roomCode}`} className="mx-auto mt-2" />
+            <p className="text-xs text-muted">Scan with a phone camera to join</p>
+            <button onClick={copy} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
+              {copied ? "Link copied!" : "Copy invite link"}
+            </button>
+          </>
         )}
         {present <= 1 && !view.isSpectator && (
-          <p className="mt-3 text-sm text-muted">You&apos;re the first one here. Share the code or the link to invite friends.</p>
+          <p className="mt-3 text-sm text-muted">You&apos;re the first one here. Share the QR code, room code or link to invite friends.</p>
         )}
       </div>
 
