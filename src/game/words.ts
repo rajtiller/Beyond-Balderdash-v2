@@ -23,7 +23,7 @@ export const CATEGORY_INFO: Record<Category, CategoryInfo> = {
 };
 
 export const CATEGORY_LABELS: Record<WordCategory, string> = {
-  house: "House words",
+  house: "House prompts",
   ...Object.fromEntries(BUILT_IN_CATEGORIES.map((c) => [c, CATEGORY_INFO[c].label])),
 } as Record<WordCategory, string>;
 

@@ -406,7 +406,7 @@ describe("house word packs", () => {
 
   it("won't start with house words only and no pack", () => {
     const s = act(room(), { type: "UPDATE_SETTINGS", playerId: "host", settings: { wordSource: "house" } });
-    expect(rejects(s, { type: "START_GAME", playerId: "host", now: T0 })).toMatch(/house words/);
+    expect(rejects(s, { type: "START_GAME", playerId: "host", now: T0 })).toMatch(/house prompts/);
   });
 });
 

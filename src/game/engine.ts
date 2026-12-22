@@ -192,12 +192,12 @@ function updateSettings(state: GameState, hostId: string, patch: Partial<Setting
 }
 
 function setWordPack(state: GameState, hostId: string, text: string): ActionResult {
-  if (hostId !== state.hostId) return fail("Only the host can load words.");
+  if (hostId !== state.hostId) return fail("Only the host can load prompts.");
   if (state.phase !== "lobby") return fail("Words can only be changed in the lobby.");
-  if (typeof text !== "string") return fail("That isn't a word pack.");
+  if (typeof text !== "string") return fail("That isn't a prompt pack.");
   if (!text.trim()) {
     const settings = state.settings.wordSource === "builtin" ? state.settings : { ...state.settings, wordSource: "builtin" as const };
-    return ok(state.wordPack ? addLog({ ...state, wordPack: null, settings }, "The house words were removed.") : state);
+    return ok(state.wordPack ? addLog({ ...state, wordPack: null, settings }, "The house prompts were removed.") : state);
   }
   const { words, errors } = parsePack(text);
   if (errors.length) return fail(errors.slice(0, 3).join(" ") + (errors.length > 3 ? ` (and ${errors.length - 3} more)` : ""));
@@ -255,7 +255,7 @@ function startGame(state: GameState, playerId: string, now: number): ActionResul
   if (count < MIN_PLAYERS) return fail(`At least ${MIN_PLAYERS} players are needed.`);
   if (count > MAX_PLAYERS) return fail(`At most ${MAX_PLAYERS} players can play.`);
   if (wordPool(state).length === 0) {
-    return fail(state.settings.wordSource === "house" ? "Load some house words first, or include the built-in words." : "Nothing to play in those categories.");
+    return fail(state.settings.wordSource === "house" ? "Load some house prompts first, or include the built-in ones." : "Nothing to play in those categories.");
   }
   const started: GameState = { ...state, phase: "playing", roundNumber: 0 };
   return ok(beginRound(addLog(started, "The game has started."), now));

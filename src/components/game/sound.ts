@@ -1,5 +1,7 @@
 "use client";
 
+import { storageGet, storageSet } from "@/components/identity";
+
 /**
  * Tiny synthesized sound effects: no audio files to load. Browsers only allow
  * audio after a user gesture, so the context is created on the first tap.
@@ -11,7 +13,7 @@ let muted = false;
 const listeners = new Set<(muted: boolean) => void>();
 
 if (typeof window !== "undefined") {
-  muted = localStorage.getItem(MUTE_KEY) === "1";
+  muted = storageGet(MUTE_KEY) === "1";
   const unlock = () => {
     try {
       ctx ??= new AudioContext();
@@ -30,7 +32,7 @@ export function isMuted() {
 
 export function setMuted(value: boolean) {
   muted = value;
-  localStorage.setItem(MUTE_KEY, value ? "1" : "0");
+  storageSet(MUTE_KEY, value ? "1" : "0");
   listeners.forEach((l) => l(value));
 }
 

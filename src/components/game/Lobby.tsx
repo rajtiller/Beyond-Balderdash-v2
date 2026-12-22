@@ -51,6 +51,9 @@ export function Lobby({
             {copied ? "Link copied!" : "Copy invite link"}
           </button>
         )}
+        {present <= 1 && !view.isSpectator && (
+          <p className="mt-3 text-sm text-muted">You&apos;re the first one here. Share the code or the link to invite friends.</p>
+        )}
       </div>
 
       <div className="rounded-2xl border border-line bg-card p-4">
@@ -121,7 +124,7 @@ export function Lobby({
             Start game
           </button>
           {!canStart && (
-            <p className="text-sm text-muted">
+            <p className="text-center text-sm text-muted">
               You need at least {MIN_PLAYERS} players. Invite friends or add a bot.
             </p>
           )}

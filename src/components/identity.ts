@@ -1,24 +1,50 @@
 "use client";
 
+import type { RoomInfo } from "@/game/protocol";
+
 const SECRET_KEY = "bb:secret";
 const NAME_KEY = "bb:name";
 
+// Some browsers refuse storage (private modes, strict privacy settings, a full
+// quota), and a few throw just for touching it. Fall back to memory, so the
+// game still works for this visit.
+const memory = new Map<string, string>();
+
+export function storageGet(key: string): string | null {
+  try {
+    const value = localStorage.getItem(key);
+    if (value !== null) return value;
+  } catch {
+    // fall through to memory
+  }
+  return memory.get(key) ?? null;
+}
+
+export function storageSet(key: string, value: string) {
+  memory.set(key, value);
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // memory only
+  }
+}
+
 /** Private per-browser secret. The server derives your public player id from it. */
 export function getSecret(): string {
-  let secret = localStorage.getItem(SECRET_KEY);
+  let secret = storageGet(SECRET_KEY);
   if (!secret) {
     secret = crypto.randomUUID();
-    localStorage.setItem(SECRET_KEY, secret);
+    storageSet(SECRET_KEY, secret);
   }
   return secret;
 }
 
 export function getSavedName(): string {
-  return typeof localStorage === "undefined" ? "" : (localStorage.getItem(NAME_KEY) ?? "");
+  return typeof window === "undefined" ? "" : (storageGet(NAME_KEY) ?? "");
 }
 
 export function saveName(name: string) {
-  localStorage.setItem(NAME_KEY, name.trim());
+  storageSet(NAME_KEY, name.trim());
 }
 
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // no I or O: they read like 1 and 0
@@ -47,4 +73,11 @@ export const PARTYKIT_HOST = process.env.NEXT_PUBLIC_PARTYKIT_HOST || "localhost
 export function roomHttpUrl(code: string): string {
   const local = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|$)/.test(PARTYKIT_HOST);
   return `${local ? "http" : "https"}://${PARTYKIT_HOST}/parties/main/${code}`;
+}
+
+/** Asks the game server whether a room is in use. */
+export async function fetchRoom(code: string): Promise<RoomInfo> {
+  const res = await fetch(roomHttpUrl(code));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }

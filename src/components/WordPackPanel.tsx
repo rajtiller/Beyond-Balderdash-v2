@@ -13,9 +13,9 @@ Grandpa's hat - The old fedora nobody is allowed to touch.
 Aunt Bev: Once drove to Ohio by accident on the way to the dentist.`;
 
 const SOURCES: { value: WordSource; label: string }[] = [
-  { value: "builtin", label: "Built-in words" },
-  { value: "mixed", label: "Built-in + house words" },
-  { value: "house", label: "House words only" },
+  { value: "builtin", label: "Built-in prompts" },
+  { value: "mixed", label: "Built-in + house prompts" },
+  { value: "house", label: "House prompts only" },
 ];
 
 /**
@@ -43,7 +43,7 @@ export function WordPackPanel(props: {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <fieldset disabled={!canEdit} className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 font-medium">Words</legend>
+        <legend className="mb-1.5 font-medium">Prompts</legend>
         {SOURCES.map((s) => {
           const needsPack = s.value !== "builtin" && !loadedCount;
           return (
@@ -66,21 +66,21 @@ export function WordPackPanel(props: {
 
       <p className="text-muted">
         {loadedCount
-          ? `${loadedCount} house word${loadedCount === 1 ? "" : "s"} loaded${props.loadedBy ? ` by ${props.loadedBy}` : ""}. `
-          : "No house words yet. "}
-        {props.poolSize} word{props.poolSize === 1 ? "" : "s"} in play.
+          ? `${loadedCount} house prompt${loadedCount === 1 ? "" : "s"} loaded${props.loadedBy ? ` by ${props.loadedBy}` : ""}. `
+          : "No house prompts yet. "}
+        {props.poolSize} prompt{props.poolSize === 1 ? "" : "s"} in play.
       </p>
 
       {canEdit && !open && (
         <button type="button" onClick={() => setOpen(true)} className="self-start text-accent underline underline-offset-4">
-          {loadedCount ? "Edit house words" : "Add your own words"}
+          {loadedCount ? "Edit house prompts" : "Add your own prompts"}
         </button>
       )}
 
       {canEdit && open && (
         <div className="flex flex-col gap-2">
           <label htmlFor="word-pack" className="font-medium">
-            House words <span className="font-normal text-muted">(one per line: the prompt, then its real answer)</span>
+            House prompts <span className="font-normal text-muted">(one per line: the prompt, then its real answer)</span>
           </label>
           <textarea
             id="word-pack"
@@ -99,7 +99,7 @@ export function WordPackPanel(props: {
             <p className={parsed.errors.length ? "text-red-600" : "text-real"} aria-live="polite">
               {parsed.errors.length
                 ? parsed.errors.slice(0, 3).join(" ")
-                : `${parsed.words.length} word${parsed.words.length === 1 ? "" : "s"} ready (up to ${MAX_PACK_WORDS}).`}
+                : `${parsed.words.length} prompt${parsed.words.length === 1 ? "" : "s"} ready (up to ${MAX_PACK_WORDS}).`}
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -109,7 +109,7 @@ export function WordPackPanel(props: {
               onClick={() => props.onLoad(text)}
               className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-40"
             >
-              {loadedCount ? "Update words" : "Load words"}
+              {loadedCount ? "Update prompts" : "Load prompts"}
             </button>
             {loadedCount ? (
               <button

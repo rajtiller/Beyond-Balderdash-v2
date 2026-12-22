@@ -1,28 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { CODE_LENGTH, getSavedName, isValidCode, newRoomCode, normalizeCode, roomHttpUrl, saveName } from "@/components/identity";
-import type { RoomInfo } from "@/game/protocol";
-
-async function fetchRoom(code: string): Promise<RoomInfo> {
-  const res = await fetch(roomHttpUrl(code));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
+import { useEffect, useRef, useState } from "react";
+import { CODE_LENGTH, fetchRoom, getSavedName, isValidCode, newRoomCode, normalizeCode, saveName } from "@/components/identity";
 
 export default function Home() {
   const router = useRouter();
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const [typedCode, setCode] = useState("");
   const [busy, setBusy] = useState<"create" | "join" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Read the fields themselves, not just React state: autofill and some
+  // browsers fill them in without a typing event.
+  const nameRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => setName(getSavedName()), []);
 
   const needName = () => {
-    if (name.trim()) {
-      saveName(name);
+    const typed = (nameRef.current?.value ?? name).trim();
+    if (typed) {
+      saveName(typed);
       return false;
     }
     setError("Enter your name first.");
@@ -37,7 +35,7 @@ export default function Home() {
       // Codes are random; just make sure we don't land in someone else's room.
       let room = newRoomCode();
       for (let i = 0; i < 5 && (await fetchRoom(room)).exists; i++) room = newRoomCode();
-      router.push(`/room/${room}`);
+      router.push(`/room/${room}?new`);
     } catch {
       setError("Can't reach the game server. Is it running?");
       setBusy(null);
@@ -47,6 +45,7 @@ export default function Home() {
   const join = async (e: React.FormEvent) => {
     e.preventDefault();
     if (needName()) return;
+    const code = normalizeCode(codeRef.current?.value ?? typedCode);
     if (!isValidCode(code)) return setError(`Room codes are ${CODE_LENGTH} letters.`);
     setBusy("join");
     setError(null);
@@ -75,6 +74,7 @@ export default function Home() {
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           Your name
           <input
+            ref={nameRef}
             value={name}
             maxLength={20}
             autoComplete="nickname"
@@ -100,7 +100,8 @@ export default function Home() {
 
         <form onSubmit={join} className="flex gap-2">
           <input
-            value={code}
+            ref={codeRef}
+            value={typedCode}
             onChange={(e) => setCode(normalizeCode(e.target.value))}
             placeholder="CODE"
             aria-label="Room code"
@@ -109,7 +110,7 @@ export default function Home() {
             className="w-full min-w-0 rounded-lg border border-line px-3 py-2 text-center font-mono text-lg tracking-[0.4em] outline-accent"
           />
           <button
-            disabled={busy !== null || code.length !== CODE_LENGTH}
+            disabled={busy !== null}
             className="rounded-xl border-2 border-accent px-5 font-semibold text-accent disabled:opacity-40"
           >
             {busy === "join" ? "…" : "Join"}
@@ -127,7 +128,7 @@ export default function Home() {
         Practice on your own against bots
       </a>
 
-      <section className="text-sm text-muted">
+      <section id="how-to-play" className="text-sm text-muted">
         <h2 className="mb-1 font-semibold text-ink">How to play</h2>
         <ol className="list-decimal space-y-1 pl-5">
           <li>
@@ -136,7 +137,7 @@ export default function Home() {
           </li>
           <li>All the answers, plus the real one, are shuffled and shown anonymously.</li>
           <li>Vote for the one you think is real. You can&apos;t vote for your own.</li>
-          <li>Classic scoring: +2 for finding the real answer, +1 for every player your fake fools. The host can change it, or add house words of your own.</li>
+          <li>Classic scoring: +2 for finding the real answer, +1 for every player your fake fools. The host can change it, or add house prompts of your own.</li>
         </ol>
       </section>
     </main>
