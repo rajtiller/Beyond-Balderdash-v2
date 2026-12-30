@@ -51,7 +51,7 @@ export function Lobby({
           <>
             <QRCodeSVG value={inviteUrl} size={160} marginSize={4} title={`QR code to join room ${view.roomCode}`} className="mx-auto mt-2" />
             <p className="text-xs text-muted">Scan with a phone camera to join</p>
-            <button onClick={copy} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
+            <button onClick={copy} className="mt-3 min-h-10 rounded-lg border border-line px-4 py-2 text-sm hover:border-accent">
               {copied ? "Link copied!" : "Copy invite link"}
             </button>
           </>
@@ -71,14 +71,14 @@ export function Lobby({
               {p.id === me && onRename ? (
                 <NameEditor name={p.name} onRename={onRename} />
               ) : (
-                <span className="flex-1 font-medium">{p.name}</span>
+                <span className="min-w-0 flex-1 break-words font-medium">{p.name}</span>
               )}
-              {p.id === view.hostId && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">host</span>}
+              {p.id === view.hostId && <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">host</span>}
               {view.isHost && p.id !== me && (
                 <button
                   onClick={() => dispatch({ type: "REMOVE_PLAYER", playerId: me, targetId: p.id, now: Date.now() })}
                   aria-label={`Remove ${p.name}`}
-                  className="rounded px-2 text-muted hover:bg-paper hover:text-red-600"
+                  className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded text-lg text-muted hover:bg-paper hover:text-red-600"
                 >
                   ×
                 </button>
@@ -87,7 +87,10 @@ export function Lobby({
           ))}
         </ul>
         {view.isHost && !full && (
-          <button onClick={() => dispatch({ type: "ADD_BOT", playerId: me })} className="mt-2 text-sm text-accent underline underline-offset-4">
+          <button
+            onClick={() => dispatch({ type: "ADD_BOT", playerId: me })}
+            className="mt-1 inline-flex min-h-10 items-center text-sm text-accent underline underline-offset-4"
+          >
             + Add a bot
           </button>
         )}
@@ -148,14 +151,16 @@ function NameEditor({ name, onRename }: { name: string; onRename: (name: string)
   const [value, setValue] = useState(name);
   if (!editing) {
     return (
-      <span className="flex flex-1 items-center gap-2 font-medium">
-        {name} <span className="text-muted">(you)</span>
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 font-medium">
+        <span className="break-words">
+          {name} <span className="text-muted">(you)</span>
+        </span>
         <button
           onClick={() => {
             setValue(name);
             setEditing(true);
           }}
-          className="text-xs font-normal text-accent underline underline-offset-4"
+          className="inline-flex min-h-10 items-center whitespace-nowrap text-xs font-normal text-accent underline underline-offset-4"
         >
           Change name
         </button>
@@ -178,9 +183,9 @@ function NameEditor({ name, onRename }: { name: string; onRename: (name: string)
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
         aria-label="Your name"
-        className="min-w-0 flex-1 rounded-lg border border-line px-2 py-1 outline-accent"
+        className="min-h-10 min-w-0 flex-1 rounded-lg border border-line px-2 py-1 outline-accent"
       />
-      <button disabled={!value.trim()} className="rounded-lg bg-accent px-3 text-sm font-semibold text-white disabled:opacity-40">
+      <button disabled={!value.trim()} className="min-h-10 rounded-lg bg-accent px-4 text-sm font-semibold text-white disabled:opacity-40">
         Save
       </button>
     </form>

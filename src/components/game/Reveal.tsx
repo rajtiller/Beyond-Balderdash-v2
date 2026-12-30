@@ -49,7 +49,10 @@ export function Reveal({
       </ul>
 
       {!done && (
-        <button onClick={sequence.skip} className="self-center text-sm text-muted underline underline-offset-4 hover:text-ink">
+        <button
+          onClick={sequence.skip}
+          className="inline-flex min-h-10 items-center self-center px-3 text-sm text-muted underline underline-offset-4 hover:text-ink"
+        >
           Show all
         </button>
       )}
@@ -90,7 +93,7 @@ function RevealedCard({ d, nameOf, view }: { d: DefinitionView; nameOf: (id: str
       {real && (
         <p className="mb-1 text-xs font-bold uppercase tracking-widest text-real">The real {CATEGORY_INFO[view.round!.type].answer}</p>
       )}
-      <p className={real ? "font-display text-xl" : "text-lg"}>{d.text}</p>
+      <p className={`${real ? "font-display text-xl" : "text-lg"} break-words`}>{d.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         {!real && <span className="font-semibold text-accent">{d.isMine ? "Your fake" : `${nameOf(d.authorId!)}'s fake`}</span>}
         {!real && <span className="text-muted">·</span>}

@@ -41,7 +41,7 @@ export function Voting({ view, dispatch, now }: { view: PlayerView; dispatch: Di
                 >
                   {chosen ? "✓" : String.fromCharCode(65 + i)}
                 </span>
-                <span className="flex-1">{d.text}</span>
+                <span className="min-w-0 flex-1 break-words">{d.text}</span>
                 {d.isMine && <span className="text-xs font-semibold uppercase">yours</span>}
               </button>
             </li>

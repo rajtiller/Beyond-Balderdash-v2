@@ -63,7 +63,7 @@ export function SettingsForm({
         <select
           value={settings.nextRoundTimer ?? 0}
           onChange={(e) => onChange({ nextRoundTimer: Number(e.target.value) })}
-          className="w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
+          className="min-h-11 w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
         >
           {NEXT_ROUND_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -86,7 +86,7 @@ export function SettingsForm({
                 key={c}
                 aria-pressed={on}
                 onClick={() => toggleCategory(c)}
-                className={`rounded-full border px-3 py-1 text-sm disabled:cursor-default ${
+                className={`min-h-10 rounded-full border px-3.5 py-1.5 text-sm disabled:cursor-default ${
                   on ? "border-accent bg-accent text-white" : "border-line text-muted"
                 }`}
               >
@@ -109,7 +109,7 @@ function Choice(props: { label: string; unit?: string; value: number; options: n
       <select
         value={props.value}
         onChange={(e) => props.onChange(Number(e.target.value))}
-        className="w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
+        className="min-h-11 w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
       >
         {options.map((o) => (
           <option key={o} value={o}>
@@ -140,7 +140,7 @@ function Scoring({ settings, onChange }: { settings: Settings; onChange: (patch:
               onChange(points);
             }
           }}
-          className="w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
+          className="min-h-11 w-full rounded-lg border border-line bg-card px-2 py-2 outline-accent disabled:bg-paper disabled:text-muted"
         >
           {(Object.keys(SCORING_PRESETS) as PresetKey[]).map((k) => (
             <option key={k} value={k}>

@@ -19,8 +19,8 @@ export function GameOver({ view, dispatch }: { view: PlayerView; dispatch: Dispa
         {order.map((i) => {
           const p = podium[i];
           return (
-            <div key={p.id} className="animate-podium flex w-24 flex-col items-center gap-1" style={{ animationDelay: `${(2 - i) * 200}ms` }}>
-              <span className="text-center font-semibold">{p.name}</span>
+            <div key={p.id} className="animate-podium flex min-w-0 max-w-28 flex-1 flex-col items-center gap-1" style={{ animationDelay: `${(2 - i) * 200}ms` }}>
+              <span className="max-w-full break-words text-center font-semibold">{p.name}</span>
               <span className="text-sm tabular-nums text-muted">{p.score} pts</span>
               <div
                 className={`${heights[places[i] - 1] ?? "h-10"} flex w-full items-start justify-center rounded-t-lg pt-2 text-2xl font-bold text-white ${

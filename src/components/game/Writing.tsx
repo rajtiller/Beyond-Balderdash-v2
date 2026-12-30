@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MAX_DEFINITION_LENGTH } from "@/game/types";
 import type { PlayerView } from "@/game/view";
 import { CATEGORY_INFO } from "@/game/words";
@@ -10,9 +10,18 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
   const round = view.round!;
   const [draft, setDraft] = useState(round.myDefinition ?? "");
   const [editing, setEditing] = useState(round.myDefinition === null);
+  const [pending, setPending] = useState<string | null>(null);
   const clean = draft.replace(/\s+/g, " ").trim();
   const left = MAX_DEFINITION_LENGTH - draft.length;
   const info = CATEGORY_INFO[round.type];
+
+  // Close the editor only after the server accepts the submitted text, so a refused edit isn't lost.
+  useEffect(() => {
+    if (pending !== null && round.myDefinition === pending) {
+      setPending(null);
+      setEditing(false);
+    }
+  }, [pending, round.myDefinition]);
 
   return (
     <section className="flex flex-col gap-4">
@@ -20,14 +29,18 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
       {view.isSpectator ? (
         <p className="text-center text-muted">Players are writing their fakes…</p>
       ) : editing || round.myDefinition === null ? (
-        // Stays open until the server has accepted it, so a refused definition isn't lost.
         <form
           className="animate-rise flex flex-col gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (!clean) return;
+            if (clean === round.myDefinition) {
+              setPending(null);
+              setEditing(false);
+              return;
+            }
+            setPending(clean);
             dispatch({ type: "SUBMIT_DEFINITION", playerId: view.viewerId, text: draft, now: Date.now() });
-            setEditing(false);
           }}
         >
           <label htmlFor="definition" className="text-sm font-medium">
@@ -60,6 +73,7 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
                   type="button"
                   onClick={() => {
                     setDraft(round.myDefinition!);
+                    setPending(null);
                     setEditing(false);
                   }}
                   className="rounded-xl px-3 py-2.5 text-sm text-muted"
@@ -75,15 +89,18 @@ export function Writing({ view, dispatch, now }: { view: PlayerView; dispatch: D
           {clean && (
             <div className="mt-1" aria-hidden>
               <p className="mb-1 text-xs uppercase tracking-widest text-muted">How others will see it</p>
-              <div className="rounded-xl border border-dashed border-line bg-card p-4 text-lg">{clean}</div>
+              <div className="break-words rounded-xl border border-dashed border-line bg-card p-4 text-lg">{clean}</div>
             </div>
           )}
         </form>
       ) : (
         <div className="animate-rise rounded-xl border border-real/30 bg-real-soft p-4">
           <p className="text-sm font-semibold text-real">✓ Submitted. You can change it until time runs out.</p>
-          <p className="mt-1 text-lg">{round.myDefinition}</p>
-          <button onClick={() => setEditing(true)} className="mt-2 text-sm text-real underline underline-offset-4">
+          <p className="mt-1 break-words text-lg">{round.myDefinition}</p>
+          <button
+            onClick={() => setEditing(true)}
+            className="mt-1 -ml-2 inline-flex min-h-10 items-center px-2 text-sm text-real underline underline-offset-4"
+          >
             Edit
           </button>
         </div>

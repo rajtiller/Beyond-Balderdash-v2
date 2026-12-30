@@ -53,7 +53,7 @@ export function HostSkip({ view, dispatch, label }: { view: PlayerView; dispatch
   return (
     <button
       onClick={() => dispatch({ type: "SKIP_PHASE", playerId: view.viewerId, now: Date.now() })}
-      className="self-center text-sm text-muted underline underline-offset-4 hover:text-ink"
+      className="inline-flex min-h-10 items-center self-center px-3 text-sm text-muted underline underline-offset-4 hover:text-ink"
     >
       {label}
     </button>
