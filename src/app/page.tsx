@@ -124,7 +124,7 @@ export default function Home() {
         )}
       </section>
 
-      <a href="/practice" className="text-center text-sm text-muted underline underline-offset-4 hover:text-ink">
+      <a href="/practice" className="self-center px-3 py-2 text-center text-sm text-muted underline underline-offset-4 hover:text-ink">
         Practice on your own against bots
       </a>
 

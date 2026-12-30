@@ -3,7 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Game } from "@/components/game/Game";
-import { fetchRoom, getSavedName, isValidCode, normalizeCode, saveName } from "@/components/identity";
+import { fetchRoom, getSavedName, isValidCode, parseRoomCode, saveName } from "@/components/identity";
 import { useRoom } from "@/components/useRoom";
 import { MAX_PLAYERS } from "@/game/engine";
 import { MAX_NAME_LENGTH } from "@/game/types";
@@ -13,7 +13,7 @@ type Lookup = { state: "checking" } | { state: "found"; info: RoomInfo | null } 
 
 export default function RoomPage() {
   const params = useParams<{ code: string }>();
-  const code = normalizeCode(params.code ?? "");
+  const code = parseRoomCode(params.code ?? "");
   const [name, setName] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>({ state: "checking" });
   const [attempt, setAttempt] = useState(0);
@@ -175,7 +175,7 @@ function MissingRoom({ code, onStart }: { code: string; onStart: () => void }) {
       <button onClick={onStart} className="w-full rounded-xl bg-accent py-3 font-semibold text-white">
         Start a new game in room {code}
       </button>
-      <a href="/" className="text-sm text-muted underline underline-offset-4">
+      <a href="/" className="inline-flex min-h-10 items-center px-3 text-sm text-muted underline underline-offset-4">
         Back home
       </a>
     </main>
@@ -187,7 +187,7 @@ function Centered({ children, spinner = false }: { children: React.ReactNode; sp
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 px-5 text-center text-muted" aria-live="polite">
       {spinner && <span className="size-8 animate-spin rounded-full border-4 border-line border-t-accent" aria-hidden />}
       <div>{children}</div>
-      <a href="/" className="text-sm underline underline-offset-4">
+      <a href="/" className="inline-flex min-h-10 items-center px-3 text-sm underline underline-offset-4">
         Back home
       </a>
     </main>

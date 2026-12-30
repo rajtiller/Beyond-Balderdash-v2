@@ -37,7 +37,7 @@ export function TopBar({ view, onQuit, quitLabel, viewAs }: { view: PlayerView; 
           </label>
         )}
         <MuteButton />
-        <button onClick={onQuit} className="rounded-md border border-line px-2 py-1 text-muted hover:text-ink">
+        <button onClick={onQuit} className="min-h-10 rounded-md border border-line px-3 py-2 text-muted hover:text-ink">
           {quitLabel}
         </button>
       </div>
@@ -57,7 +57,7 @@ function MuteButton() {
       aria-pressed={muted}
       aria-label={muted ? "Turn sound on" : "Mute sound"}
       title={muted ? "Turn sound on" : "Mute sound"}
-      className="rounded-md border border-line px-2 py-1 text-muted hover:text-ink"
+      className="min-h-10 min-w-10 rounded-md border border-line px-2.5 py-2 text-muted hover:text-ink"
     >
       {muted ? "🔇" : "🔊"}
     </button>

@@ -42,12 +42,12 @@ export function WordPackPanel(props: {
 
   return (
     <div className="flex flex-col gap-3 text-sm">
-      <fieldset disabled={!canEdit} className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 font-medium">Prompts</legend>
+      <fieldset disabled={!canEdit} className="flex flex-col">
+        <legend className="mb-1 font-medium">Prompts</legend>
         {SOURCES.map((s) => {
           const needsPack = s.value !== "builtin" && !loadedCount;
           return (
-            <label key={s.value} className={`flex items-center gap-2 ${needsPack ? "text-muted" : ""}`}>
+            <label key={s.value} className={`flex min-h-10 items-center gap-2 ${needsPack ? "text-muted" : ""}`}>
               <input
                 type="radio"
                 name="word-source"
@@ -72,7 +72,11 @@ export function WordPackPanel(props: {
       </p>
 
       {canEdit && !open && (
-        <button type="button" onClick={() => setOpen(true)} className="self-start text-accent underline underline-offset-4">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex min-h-10 items-center self-start text-accent underline underline-offset-4"
+        >
           {loadedCount ? "Edit house prompts" : "Add your own prompts"}
         </button>
       )}
@@ -107,7 +111,7 @@ export function WordPackPanel(props: {
               type="button"
               disabled={!text.trim() || parsed.errors.length > 0 || !dirty}
               onClick={() => props.onLoad(text)}
-              className="rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-40"
+              className="min-h-10 rounded-lg bg-accent px-4 py-2 font-semibold text-white disabled:opacity-40"
             >
               {loadedCount ? "Update prompts" : "Load prompts"}
             </button>
@@ -118,12 +122,12 @@ export function WordPackPanel(props: {
                   setText("");
                   props.onLoad("");
                 }}
-                className="rounded-lg px-3 py-2 text-muted hover:text-red-600"
+                className="min-h-10 rounded-lg px-3 py-2 text-muted hover:text-red-600"
               >
                 Remove all
               </button>
             ) : null}
-            <button type="button" onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-muted">
+            <button type="button" onClick={() => setOpen(false)} className="min-h-10 rounded-lg px-3 py-2 text-muted">
               Close
             </button>
           </div>

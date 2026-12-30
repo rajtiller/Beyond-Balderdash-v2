@@ -65,6 +65,17 @@ export function normalizeCode(input: string): string {
   return input.toUpperCase().replace(/[^A-Z]/g, "").slice(0, CODE_LENGTH);
 }
 
+/** Parses a /room/[code] URL segment: allows case and spaces, rejects extra letters or non-letters. */
+export function parseRoomCode(input: string): string {
+  let decoded = input;
+  try {
+    decoded = decodeURIComponent(input);
+  } catch {
+    // Leave malformed percent-encoding intact so isValidCode rejects it.
+  }
+  return decoded.replace(/\s+/g, "").toUpperCase();
+}
+
 export const isValidCode = (code: string) => code.length === CODE_LENGTH && /^[A-Z]+$/.test(code);
 
 /** Where the game server (Cloudflare Worker) runs. Set NEXT_PUBLIC_PARTYKIT_HOST in production. */
